@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Splitlane</title>
+<meta name="description" content="Splitlane: a cel-shaded 3D motorcycle traffic racer in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Figtree:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1d1a26;--pap:#fffaf0;--red:#e2342d;--yel:#ffc21a;--teal:#1e7f78}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#7fbdd4;color:var(--pap);font:500 16px/1.4 Figtree,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}[hidden]{display:none!important}
+.d{font-family:"Dela Gothic One",Impact,sans-serif;font-weight:400;transform:skewX(-9deg);line-height:1;color:var(--pap);-webkit-text-stroke:.2em var(--ink);paint-order:stroke fill;text-shadow:.05em .07em 0 var(--ink)}
+.s{text-shadow:0 1px 3px #1d1a26cc,0 0 1px #1d1a26}
+button{font:800 16px/1 Figtree,sans-serif;min-height:44px;padding:0 18px;border:3px solid var(--ink);border-radius:12px;background:var(--pap);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 var(--ink)}button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button[aria-pressed=true]{background:var(--yel)}button:disabled{opacity:.75;cursor:default}
+.big{font-size:22px;min-height:60px;background:var(--red);color:#fff;padding:0 34px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+</head><body>
+<canvas id="c" aria-label="Motorcycle game"></canvas>
+<style>#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:22px;background:#e2342d;z-index:9;text-align:center;padding:24px}#load .d{font-size:clamp(44px,11vw,96px)}#load i{width:min(320px,70vw);height:16px;border:3px solid var(--ink);border-radius:9px;background:var(--pap);overflow:hidden;display:block}#lb{display:block;height:100%;width:3%;background:var(--yel)}</style>
+<div id="load"><div class="d">Splitlane</div><i><b id="lb"></b></i></div>
+<style>
+#menu{position:fixed;inset:0;pointer-events:none;padding:max(26px,env(safe-area-inset-top)) max(26px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(clamp(24px,5vw,72px),env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between;gap:16px}#menu button{pointer-events:auto}
+#menu h1{margin:0;font-size:clamp(46px,8.2vw,104px)}#menu .tag{margin:12px 0 0;font-weight:700;font-size:18px}
+.gar{width:min(400px,100%);background:var(--pap);color:var(--ink);border:3px solid var(--ink);border-radius:18px;padding:16px 18px 18px;box-shadow:0 6px 0 var(--ink)}
+.gar header{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:center}.gar h2{margin:0;font:400 23px/1.1 "Dela Gothic One",Impact,sans-serif}.gar header button{padding:0;width:44px;flex:none}.gar p{margin:4px 0 0;font-size:14px}
+#dots{display:flex;gap:6px;justify-content:center;margin:10px 0}#dots i{width:9px;height:9px;border-radius:9px;border:2px solid var(--ink)}#dots i.on{background:var(--red)}
+#bars div{display:grid;grid-template-columns:78px 1fr 74px;align-items:center;gap:8px;font-size:14px;font-weight:700;margin:5px 0}#bars i{height:12px;border:2px solid var(--ink);border-radius:7px;overflow:hidden;background:#fff}#bars b{display:block;height:100%;background:var(--teal)}#bars em{font-style:normal;text-align:right}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.row #go{flex:1 1 100%}.row .m{flex:1}
+.bank{display:flex;gap:18px;font-weight:700;font-size:14px;margin-top:12px;justify-content:space-between}
+.util{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));display:flex;gap:10px}
+@media(max-width:700px){.util{top:auto;bottom:auto;position:static}#menu{padding-top:max(20px,env(safe-area-inset-top));padding-inline:16px}.gar{width:100%}#menu .tag{margin-bottom:10px}.util button{min-height:44px;padding:0 12px;font-size:14px}}
+@media(max-height:560px){#menu{flex-direction:row;align-items:flex-end}#menu h1{font-size:40px}.gar{padding:10px 14px}.gar p,#dots{display:none}.row{margin-top:8px}.util{top:14px;bottom:auto}}
+</style>
+<section id="menu" hidden><div><h1 class="d">Splitlane</h1><p class="tag s">Hold the throttle. Thread the traffic.</p><div class="util"><button id="snd">Sound on</button><button id="cred">Credits</button></div></div>
+<div class="gar"><header><button id="prev" aria-label="Previous bike">◀</button><div><h2 id="bn"></h2><p id="bs"></p></div><button id="next" aria-label="Next bike">▶</button></header><div id="dots"></div><div id="bars"></div>
+<div class="row"><button class="m" id="one">One-way</button><button class="m" id="two">Oncoming x1.4</button><button class="big" id="go">Ride</button></div><div class="bank"><span>Points banked <b id="bank"></b></span><span>Best run <b id="mbest"></b></span></div></div></section>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;font-weight:700}#hud button{pointer-events:auto;min-height:44px;width:auto;padding:0 14px;font-size:14px}
+.bl,.br{position:absolute;bottom:max(20px,env(safe-area-inset-bottom))}.bl{left:max(24px,env(safe-area-inset-left))}.br{right:max(24px,env(safe-area-inset-right));display:flex;align-items:flex-end;gap:16px}
+#sc{font-size:clamp(38px,6vw,72px);margin:3px 0 5px;transform-origin:left}.sp{font-size:clamp(46px,7.4vw,88px)}.un{display:flex;align-items:baseline;gap:8px}
+#mr{--p:0;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,var(--ink) 66%,#0000 67%),conic-gradient(var(--yel) calc(var(--p)*1%),#fffaf0aa 0);border:3px solid var(--ink)}#mr.hot{background:radial-gradient(closest-side,var(--red) 66%,#0000 67%),conic-gradient(var(--yel) calc(var(--p)*1%),#fffaf0aa 0)}#mx{font:400 19px/1 "Dela Gothic One",Impact,sans-serif}
+.tr{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));display:flex;gap:10px}.tl{position:absolute;left:max(24px,env(safe-area-inset-left));top:max(22px,env(safe-area-inset-top));font-size:20px}
+#zone{position:absolute;left:50%;top:17%;translate:-50% 0;font-size:clamp(30px,6vw,64px);white-space:nowrap;opacity:0}#zone.in{animation:zn 2.6s ease-out}@keyframes zn{0%{opacity:0;translate:-80% 0}14%,70%{opacity:1;translate:-50% 0}100%{opacity:0;translate:-30% 0}}
+#hint{position:absolute;left:50%;top:34%;translate:-50% 0;background:var(--pap);color:var(--ink);border:3px solid var(--ink);border-radius:20px;padding:9px 18px;white-space:nowrap}
+.pop{position:absolute;translate:-50% -50%;background:#1b7bff;color:#fff;font-weight:800;font-size:20px;padding:5px 14px;border-radius:18px;animation:pp .95s ease-out forwards}.pop.big{background:#f0408c;font-size:26px}@keyframes pp{0%{scale:.4;opacity:0}15%{scale:1.12;opacity:1}30%{scale:1}70%{opacity:1}100%{opacity:0;translate:-50% -160%}}
+@media(max-width:560px){#mr{width:58px;height:58px}#mx{font-size:15px}.br{flex-direction:column;gap:8px}}
+</style>
+<section id="hud" hidden><div class="tl s" id="km"></div><div class="tr"><button id="cb">Camera</button><button id="pb">Pause</button></div><div class="d" id="zone"></div><div id="hint"></div>
+<div class="bl"><div class="s">score</div><div class="d" id="sc">0</div><div class="s" id="hb"></div></div><div class="br"><div id="mr"><span id="mx">x1</span></div><div class="un"><div class="d sp" id="sp">0</div><span class="s">km/h</span></div></div><div id="pops"></div></section>
+<style>.pn{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto}.card{width:min(430px,100%);background:var(--pap);color:var(--ink);border:3px solid var(--ink);border-radius:20px;padding:22px;box-shadow:0 7px 0 var(--ink)}.card h2{margin:0;font:400 25px/1.1 "Dela Gothic One",Impact,sans-serif}#os{font-size:clamp(50px,13vw,72px);margin:16px 0 12px;color:var(--yel)}.card dl{margin:0 0 12px}.card dl div{display:flex;justify-content:space-between;border-bottom:2px solid #1d1a2622;padding:6px 0}.card dd{margin:0;font-weight:800}.card .row button{flex:1}@media(min-width:701px){#over{justify-items:end;padding-right:8vw}}dialog.card{max-height:86vh;overflow:auto;user-select:text}dialog::backdrop{background:#1d1a2699}dialog a{color:#a3231d}</style>
+<section id="over" class="pn" hidden><div class="card"><h2 id="ot"></h2><div class="d" id="os"></div><dl id="oi"></dl><p id="on"></p><div class="row"><button id="gar">Garage</button><button class="big" id="again">Ride again</button></div></div></section>
+<section id="pauseP" class="pn" hidden><div class="card"><h2>Paused</h2><p>↑ or W throttle, ↓ or S brake, ← → steer. C camera, M sound, P pause. On touch, hold to go and slide to steer.</p><div class="row"><button id="quit">Garage</button><button class="big" id="res">Resume</button></div></div></section>
+<dialog id="creds" class="card"><h2>Credits</h2><p>Traffic, towers, boats, cacti, rocks, signs and guardrails: low-poly models by <a href="https://polyfork.dev" target="_blank" rel="noopener">Polyfork</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changes: recoloured, normals rebuilt, lamps added.</p><p>Motorcycles, riders, shops, trees, bridge, shaders and sound were made for this game. Rendered with three.js (MIT).</p><form method="dialog"><button>Close</button></form></dialog>
+<script type="module" src="./game.js"></script>
+</body></html>
