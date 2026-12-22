@@ -49,7 +49,7 @@ export const U = {
   uFog: { value: new T.Vector3(.7, .84, .92) }, uSkyT: { value: new T.Vector3(.25, .55, .8) }, uHill: { value: new T.Vector3(.4, .6, .5) },
   uEdge: { value: -9999 }, uZA: { value: 0 }, uZB: { value: 0 }, uRes: { value: new T.Vector2(1, 1) },
   uGA: { value: new T.Vector3() }, uGA2: { value: new T.Vector3() }, uGB: { value: new T.Vector3() }, uGB2: { value: new T.Vector3() },
-  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }
+  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }, uTr: { value: new T.Vector4() }, uHead: { value: 0 }
 };
 
 const COMMON = /* glsl */`
@@ -67,8 +67,13 @@ float shadowAt(vec3 w,vec3 n){
 vec3 fogged(vec3 c,float d){ float f=1.-exp(-pow(d/250.,2.2)); return mix(c,uFog,f); }
 `;
 
+/* ---------- duel track: the centreline bends as a function of distance (mirrored in duel.js) ---------- */
+const TRK = `uniform float uHell,uD; uniform vec4 uTr;
+float TC(float d){ return smoothstep(60.,220.,d)*(13.*sin(d*.02244+uTr.x)+4.*sin(d*.03307+uTr.y)); }
+float TX(float z){ if(uHell<.5) return 0.; float d=uD-z; return TC(d)-uTr.z-uTr.w*(d-uD); }
+`;
 /* ---------- object material ---------- */
-const VS = /* glsl */`
+const VS = TRK + /* glsl */`
 attribute vec4 acol; attribute vec3 wh;
 #ifdef USE_INSTANCING
 attribute vec3 itint;
@@ -83,7 +88,7 @@ void main(){
   w=instanceMatrix*w; n=mat3(instanceMatrix)*n; vT=itint;
   #endif
   w=modelMatrix*w; n=mat3(modelMatrix)*n; vW=w.xyz; vN=n;
-  float d=max(0.,-w.z); w.x+=uBend.x*d*d; w.y+=uBend.y*d*d;
+  float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d;
   vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v;
 }`;
 const FS = COMMON + /* glsl */`
@@ -125,7 +130,7 @@ export function objMat(own = {}) {
 }
 
 /* ---------- ground (road, pavement, land, water) ---------- */
-const GVS = /* glsl */`
+const GVS = TRK + /* glsl */`
 uniform vec2 uBend; uniform float uS,uEdge,uAmpA,uAmpB; varying vec3 vW,vN; varying float vD;
 float H(vec2 p){ float e=uEdge-p.y; float a=(e>0.?uAmpB:uAmpA)*smoothstep(0.,60.,abs(e)); float z=mod(uS-p.y,2000.)*.0031415927; float x=abs(p.x);
   return a*smoothstep(13.,60.,x)*(1.+.55*sin(z*17.+p.x*.05)+.45*sin(z*41.-p.x*.09)); }
@@ -136,7 +141,7 @@ void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=vec3(0.,1.,0.);
   #ifndef LAND
   vN=normalize(normal);
   #endif
-  vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d; w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
+  vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
 const GFS = COMMON + /* glsl */`
 uniform float uEdge,uZA,uZB,uTwoWay,uHell,uD; uniform vec3 uGA,uGA2,uGB,uGB2; varying vec3 vW,vN; varying float vD;
 void main(){
@@ -157,7 +162,7 @@ void main(){
   if(ax<7.&&abs(lane-want)<.5&&v<7.){ float u=(lx-.55)/2.4; if(u>0.&&u<1.){ bool opp=uTwoWay>.5&&p.x>0.; float vv=opp?1.-v/7.:v/7.; float uu=opp?1.-u:u; l=max(l,step(.5,texture(uMark,vec2(uu*.5+(mod(cell,3.)>1.5?.5:0.),vv)).r)); } }
   if(zone<.5){ float cw=mod(wz,400.); if(cw<3.4&&ax<6.8) l=max(l,step(fract(p.x*.72),.5)); }
   b=mix(b,vec3(.86,.85,.79),l*wear*.92); ink=.0;
-  if(uHell>.5){ float hw=7.8-4.5*smoothstep(650.,1900.,uD-vW.z), ed=ax-hw-(n3.a-.5)*.7; if(ed>0.) discard; ink=1.;
+  if(uHell>.5){ float hw=7.8-4.3*smoothstep(700.,2000.,uD-vW.z)-1.5*smoothstep(2300.,3200.,uD-vW.z), ed=ax-hw-(n3.a-.5)*.7; if(ed>0.) discard; ink=1.;
     b=mix(vec3(.3,.235,.29),vec3(.4,.3,.35),floor(n1.a*4.)/3.); b=mix(b,b*.72,smoothstep(.6,.62,n2.r+(n3.g-.5)*.16)); b*=1.+(texture(uNoise,p*vec2(.5,.06)).g-.5)*.2; b=mix(b,vec3(.78,.6,.5),step(ax,.09)*dash*wear*.8);
     float cr=abs(texture(uNoise,p*.055).a-.5); em=max(step(cr,.0075)*step(.42,n2.r),step(-.16,ed)); hot=mix(vec3(1.,.36,.08),vec3(1.,.78,.25),max(step(cr,.003),step(-.06,ed))); b=mix(b,vec3(.5,.2,.16),smoothstep(-.9,-.2,ed)*.8); }
 #endif
@@ -194,10 +199,10 @@ export const skyMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
   depthWrite: false, depthTest: false, uniforms: { ...U, uInv: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() } },
   vertexShader: `varying vec2 vP; void main(){ vP=position.xy; gl_Position=vec4(position.xy,1.,1.); }`,
   fragmentShader: COMMON + /* glsl */`
-  uniform mat4 uInv; uniform float uHell; uniform vec3 uSkyT,uHill; uniform vec2 uBend; varying vec2 vP;
-  void main(){ vec4 q=uInv*vec4(vP,1.,1.); vec3 d=normalize(q.xyz/q.w-cameraPosition); float y=d.y-uBend.y*190.; float az=atan(d.x,-d.z)-uBend.x*190.;
+  uniform mat4 uInv; uniform float uHell,uHead; uniform vec3 uSkyT,uHill; uniform vec2 uBend; varying vec2 vP;
+  void main(){ vec4 q=uInv*vec4(vP,1.,1.); vec3 d=normalize(q.xyz/q.w-cameraPosition); float y=d.y-uBend.y*190.; float az=atan(d.x,-d.z)-uBend.x*190.+uHead;
     vec3 c=mix(uFog,uSkyT,smoothstep(0.,.5,y+(texture(uNoise,vec2(y,az)*.6).a-.5)*.09));
-    float sd=dot(d,normalize(vec3(uSun.x,uSun.y*.6,-abs(uSun.z)-.5))); c=mix(c,vec3(1.,.98,.86),smoothstep(.9982,.9984,sd)); c=mix(c,vec3(1.,.97,.85),smoothstep(.96,1.,sd)*.35);
+    float sd=dot(d,normalize(vec3(uSun.x,uSun.y*.6,-abs(uSun.z)-.5))); c=mix(c,vec3(1.,.98,.86),smoothstep(.9982,.9984,sd)*(1.-uHell)); c=mix(c,vec3(1.,.97,.85),smoothstep(.96,1.,sd)*.35);
     vec2 u=vec2(az*.42+uTime*.0012,y*1.5); float f=texture(uNoise,u*.55).r*.62+texture(uNoise,u*1.9).a*.27+texture(uNoise,u*5.).a*.11;
     float band=smoothstep(.02,.1,y)*(1.-smoothstep(.34,.6,y)); float cl=smoothstep(.565,.572,f*band+ (band-1.)*.2);
     float f2=texture(uNoise,(u+vec2(.018,.05))*.55).r*.62+texture(uNoise,(u+vec2(.006,.02))*1.9).a*.27+texture(uNoise,(u+vec2(.003,.008))*5.).a*.11;
@@ -210,10 +215,10 @@ export const skyMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
 
 /* ---------- smoke puffs ---------- */
 export const smokeMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
-  uniforms: U, vertexShader: /* glsl */`
+  uniforms: U, vertexShader: TRK + /* glsl */`
   attribute vec4 isd; uniform vec2 uBend; uniform sampler2D uNoise; varying vec3 vN,vW,vO; varying vec4 vI; varying float vD;
   void main(){ vec3 n=normal; vec4 t=textureLod(uNoise,position.xy*.16+isd.x*vec2(1.,.7)+position.z*.13,0.); vec3 p=position*(1.+(t.a-.5)*.75); vO=position; vI=isd; vN=n+ (t.a-.5)*.8;
-   vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d; w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`,
+   vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`,
   fragmentShader: COMMON + /* glsl */`
   uniform vec3 uTint; varying vec3 vN,vW,vO; varying vec4 vI; varying float vD;
   void main(){ vec4 n=texture(uNoise,vO.xy*.3+vI.x+vO.z*.21); if(n.a*.7+n.g*.3<vI.y) discard; vec3 N=normalize(vN); float l=dot(N,uSun)+(n.g-.5)*.5+(n.a-.5)*.9;
@@ -401,3 +406,6 @@ export const mesaGeo = () => { const g = new T.CylinderGeometry(10, 15, 18, 22, 
 export const hellSpikeGeo = sd => { let q = sd * 7919; const r = () => (q = q * 16807 % 2147483647) / 2147483647, b = new Build(); for (let i = 0; i < 5; i++) { const H = i ? 5 + r() * 8 : 17, R = i ? 1.4 + r() * 1.4 : 3.2, g = new T.ConeGeometry(R, H, 7, 5), p = g.attributes.position, a0 = r() * 6; for (let j = 0; j < p.count; j++) { const y = p.getY(j) / H + .5, a = Math.atan2(p.getZ(j), p.getX(j)), k = 1 + .22 * Math.sin(a * 3 + a0 + y * 5); p.setXYZ(j, p.getX(j) * k + Math.sin(a0) * y * y * 1.6, p.getY(j), p.getZ(j) * k + Math.cos(a0) * y * y * 1.6); } const f = g.toNonIndexed(); f.computeVertexNormals(); const x = i ? Math.cos(i * 1.6 + a0 * .1) * 3.4 : 0, z = i ? Math.sin(i * 1.6) * 3.4 : 0; b.add(f, (X, Y) => { const h = Math.sin(X * 9.1 + Y * 5.3 + i) * .5 + .5; return Y < 1.6 ? [0xff7a1e, M.glow] : h > .93 ? [0xffa52e, M.glow] : h > .5 ? [0x54333f, M.rock] : [0x432936, M.rock]; }, 0, { p: [x, H / 2 - .5, z] }); } return b.geo(); };
 export const hellGateGeo = () => { const b = new Build(), c = 0x5a3441, c2 = 0x432936; for (const s of [-1, 1]) { b.hull([[s * 11.5, -10, 0], [s * 11.2, 2, 0], [s * 9.8, 9, 0], [s * 5, 13.4, 0], [s * 1.2, 14.2, 0]], [[1.9, 2.1], [1.5, 1.7], [1.25, 1.4], [1, 1.2], [.9, 1]], (x, y) => Math.sin(y * 2.1 + x) > .55 ? c2 : c, M.rock, { seg: 9, rings: 14 }); b.hull([[s * 5, 13.6, 0], [s * 6.6, 17, 0], [s * 5.4, 20.5, 0]], [.8, .55, .1], 0xe9d3b4, 0, { seg: 9, rings: 8 }); b.ell(1.05, .5, .4, s * 2.3, 13.9, 1.1, 0xffb52e, M.glow, [0, 0, s * .45]); for (let i = 0; i < 4; i++) b.add(new T.ConeGeometry(.3, 1.5, 7), 0xe9d3b4, 0, { p: [s * (1 + i * 1.25), 12.5 - i * .32, .3], r: [Math.PI, 0, 0] }); } return b.geo(); };
 export const hellPierGeo = () => { const b = new Build(); for (const y of [0, 1, 2]) b.box(9 - y * 1.6, 3.4, 4.5 - y * .8, 0, -8.5 + y * 3.2 - 1.2, 0, y % 2 ? 0x4b2f3b : 0x5a3a46, M.rock); return b.geo(); };
+
+export const boardGeo = () => { const b = new Build(); b.box(3.2, 1.25, .14, 0, 1.75, 0, 0x2a1622); for (const x of [-1, 0, 1]) for (const s of [-1, 1]) b.box(.2, .62, .06, x + .02, 1.75 + s * .22, .09, 0xffb52e, M.glow, [0, 0, s * .72]); for (const x of [-1.2, 1.2]) b.box(.14, 2.4, .14, x, .4, -.02, 0x54333f); return b.geo(); };
+export const padGeo = () => { const b = new Build(); b.box(2.5, .03, 4.4, 0, .03, 0, 0x2a1622); for (const z of [-1.3, 0, 1.3]) for (const s of [-1, 1]) b.box(1.2, .04, .36, s * .5, .06, z, 0x46e0d0, M.glow, [0, s * -.62, 0]); return b.geo(); };

@@ -1,6 +1,6 @@
 # Splitlane
 
-A cel-shaded 3D motorcycle traffic racer that runs in the browser. Hold the throttle, thread the traffic, unlock five bikes across five zones, or duel a friend over lava.
+A cel-shaded 3D motorcycle traffic racer that runs in the browser. Hold the throttle, thread the traffic, unlock five bikes across five zones, or fight up to 7 friends over lava.
 
 ![Splitlane](screenshot.png)
 
@@ -13,13 +13,17 @@ A cel-shaded 3D motorcycle traffic racer that runs in the browser. Hold the thro
 
 `C` camera, `P` pause, `M` sound.
 
-## Hellfire Duel (2 players)
+## Hellfire Duel (2 to 8 players)
 
-Shove the other rider off a crumbling road into the lava. First to 3 rounds.
+Shove the other riders off a crumbling, winding road into the lava. Last one riding takes the round, first to 3 wins.
 
-- **Online**: Make a room, send the link or the 5-letter code. Browsers connect directly to each other through PeerJS (free public matchmaking server, no backend needed).
+- **Bends** throw you towards the outside edge, so steer into them. Signs show the direction.
+- **Boost pads** give a burst of speed and recharge your shove.
+- **Online**: make a room, share the link or 5-letter code, add bots if you like, press Start. Late joiners enter next round.
 - **Same keyboard**: P1 `A` `D` + `Space`, P2 `←` `→` + `Enter`
-- **Practice vs bot**
+- **Practice vs bots**
+
+There is no backend. Browsers connect directly to the host through PeerJS, whose free public server only does the matchmaking.
 
 ## Run locally
 
