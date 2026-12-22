@@ -18,28 +18,28 @@ export function wreck(seed, i) { const d = 250 + i * 86 + hash(seed, i) * 30, h 
 export function pad(seed, i) { const d = 210 + i * 172; return { d, x: (hash(seed, i + 1500) * 2 - 1) * (halfWidth(d) - 1.8) }; }
 
 /* ---------- simulation ---------- */
-export const rider = (x = 0, back = 0) => ({ s: START - back, x, v: 0, vx: 0, cd: 0, dash: 0, dir: 0, stun: 0, boost: 0, dead: 0 });
+export const rider = (x = 0, back = 0) => ({ s: START - back, x, v: 0, vx: 0, cd: 0, dash: 0, dir: 0, stun: 0, boost: 0, dead: 0, w: .49, l: 1.1, m: 1 });
 const grid = n => Array.from({ length: n }, (_, i) => { const row = i / 4 | 0, inRow = Math.min(4, n - row * 4), k = i % 4; return rider((k - (inRow - 1) / 2) * 3.2, row * 4.5); });
 export function simulate(r, inp, seed, dt, ev) { // inp[i] = { x: -1..1, g: -1..1, k: shove }
   const ph = phases(seed), live = r.filter(a => !a.dead), mean = live.reduce((n, a) => n + a.s, 0) / (live.length || 1);
   r.forEach((a, i) => {
     if (a.dead) return; const n = inp[i], d = a.s - START; for (const k of ['cd', 'dash', 'stun', 'boost']) a[k] = Math.max(0, a[k] - dt);
     if (n.k && a.cd <= 0 && a.stun <= 0) { let q = null; for (const b of live) if (b !== a && Math.abs(b.s - a.s) < 5 && (!q || Math.abs(b.x - a.x) < Math.abs(q.x - a.x))) q = b; a.cd = SHOVE_CD; a.dash = .22; a.dir = Math.abs(n.x) > .25 || !q ? Math.sign(n.x) || 1 : Math.sign(q.x - a.x) || 1; ev('dash', i); }
-    const want = a.dash > 0 ? a.dir * 17 : n.x * 8.6, rate = a.dash > 0 ? 22 : a.stun > 0 ? 1.7 : 8; a.vx += (want - a.vx) * (1 - Math.exp(-dt * rate));
+    const want = a.dash > 0 ? a.dir * (a.m > 1 ? 14.5 : 17) : n.x * (a.m > 1 ? 8.4 : 8.6), rate = a.dash > 0 ? 22 : a.stun > 0 ? 1.7 : 8; a.vx += (want - a.vx) * (1 - Math.exp(-dt * rate));
     a.x += (a.vx - curve(ph, d) * a.v * a.v * .2) * dt; // bends throw you to the outside
     const tv = 46 + n.g * 6 + (a.boost > 0 ? 10 : 0) + clamp((mean - a.s) * .9, -9, 9); a.v += clamp(tv - a.v, -34 * dt, 34 * dt); a.s += a.v * dt;
     const j = Math.round((d - 210) / 172); if (j >= 0 && j < PADS && a.boost <= 0) { const p = pad(seed, j); if (Math.abs(p.d - d) < 2.4 && Math.abs(p.x - a.x) < 1.5) { a.boost = .9; a.cd = 0; ev('pad', i); } }
   });
   for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
-    const a = r[i], b = r[j]; if (a.dead || b.dead) continue; const dx = b.x - a.x, ds = b.s - a.s; if (Math.abs(dx) >= .98 || Math.abs(ds) >= 2.2) continue;
-    const sg = Math.sign(dx) || 1, pen = (.98 - Math.abs(dx)) / 2; a.x -= sg * pen; b.x += sg * pen; const rel = (a.vx - b.vx) * sg; if (rel <= .4) continue;
+    const a = r[i], b = r[j]; if (a.dead || b.dead) continue; const dx = b.x - a.x, ds = b.s - a.s; const W = a.w + b.w; if (Math.abs(dx) >= W || Math.abs(ds) >= a.l + b.l) continue;
+    const sg = Math.sign(dx) || 1, pen = W - Math.abs(dx), M = a.m + b.m, fa = 2 * b.m / M, fb = 2 * a.m / M; a.x -= sg * pen * fa / 2; b.x += sg * pen * fb / 2; const rel = (a.vx - b.vx) * sg; if (rel <= .4) continue;
     const pa = a.vx, pb = b.vx, da = a.dash > 0, db = b.dash > 0;
-    if (da && !db) { b.vx = pa * 1.02; a.vx = pb * .3; b.stun = .62; a.dash = 0; } else if (db && !da) { a.vx = pb * 1.02; b.vx = pa * .3; a.stun = .62; b.dash = 0; } else { a.vx = pb * 1.15; b.vx = pa * 1.15; a.stun = b.stun = da ? .4 : .16; a.dash = b.dash = 0; }
+    if (da && !db) { b.vx = pa * 1.02 * fb; a.vx = pb * .3; b.stun = .62 * fb; a.dash = 0; } else if (db && !da) { a.vx = pb * 1.02 * fa; b.vx = pa * .3; a.stun = .62 * fa; b.dash = 0; } else { a.vx = pb * 1.15 * fa; b.vx = pa * 1.15 * fb; a.stun = b.stun = da ? .4 : .16; a.dash = b.dash = 0; }
     if (rel > 3) ev('hit', rel, i, j);
   }
 }
 export function deaths(r, seed) { // 1 = off the edge, 2 = hit a wreck
-  return r.map(a => { if (a.dead) return 0; const d = a.s - START; if (Math.abs(a.x) > halfWidth(d) + .12) return 1; const c = Math.floor((d - 250) / 86); for (let i = Math.max(0, c - 1); i <= Math.min(LAST_WRECK, c + 1); i++) { const w = wreck(seed, i); if (Math.abs(w.d - d) < w.hl + .75 && Math.abs(w.x - a.x) < w.hw + .3) return 2; } return 0; });
+  return r.map(a => { if (a.dead) return 0; const d = a.s - START; if (Math.abs(a.x) > halfWidth(d) + .12) return 1; const c = Math.floor((d - 250) / 86); for (let i = Math.max(0, c - 1); i <= Math.min(LAST_WRECK, c + 1); i++) { const w = wreck(seed, i); if (Math.abs(w.d - d) < w.hl + a.l - .35 && Math.abs(w.x - a.x) < w.hw + (a.m > 1 ? .6 : .3)) return 2; } return 0; });
 }
 
 /* ---------- mode ---------- */
@@ -49,14 +49,14 @@ export function createDuel(api) {
   let room = [], pl = [], me = 0, r = [], inp = [], foc = 0; // room = everyone here, pl = who is in this round (same objects on the host)
   let peer = null, conns = new Map(), up = null, code = '', lastMsg = 0, lastSend = 0, seq = 0, rseq = 0, myShove = 0, full = false;
   const now = () => performance.now() / 1000, down = {}, touch = { id: null, x0: 0, bx: 0, dx: 0 }, num = (v, d = 0) => Number.isFinite(v) ? v : d;
-  const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 10), bikeNo = v => clamp(num(v) | 0, 0, K.BIKES.length - 1);
+  const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 10), bikeNo = v => clamp(num(v) | 0, 0, K.RIDES.length - 1);
   const host = () => !up, mine = i => kind === 'local' || i === me;
 
   /* bikes, wrecks, boards, pads */
   const mesh = g => { const m = new T.Mesh(g || new T.BufferGeometry(), A.objMat()); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
   const rigs = Array.from({ length: MAX }, () => { const g = new T.Group(), l = new T.Group(), b = new T.Mesh(new T.BufferGeometry(), A.objMat()), m = new T.Mesh(new T.BufferGeometry(), A.objMat()); b.frustumCulled = m.frustumCulled = false; l.add(b, m); l.scale.setScalar(1.16); g.add(l); g.visible = false; scene.add(g); const e = document.createElement('div'); e.className = 'tg'; $('tags').append(e); return { g, l, b, m, e, lean: 0, roll: 0, f: null }; });
   const wm = Array.from({ length: 5 }, () => { const m = mesh(); m.material.uniforms.uTint.value.set(.34, .27, .3); return m; }), bg = A.boardGeo(), bm = Array.from({ length: 12 }, () => mesh(bg)), pg = A.padGeo(), pm = [mesh(pg), mesh(pg), mesh(pg)];
-  const gc = {}; const geos = p => gc[p.id + ':' + p.b] ??= (c => { const o = K.BIKES[p.b], s = { ...o, a: c, suit2: c, helm: c, b: o.b === c ? 0x2a2833 : o.b }; return [K.bikeGeo(s), K.riderGeo(s)]; })(COL[p.id]);
+  const gc = {}; const geos = p => gc[p.id + ':' + p.b] ??= (c => { const o = K.RIDES[p.b], s = { ...o, a: c, suit2: c, helm: c, b: o.b === c ? 0x2a2833 : o.b }; return K.rideGeo(s); })(COL[p.id]);
 
   /* ---------- interface ---------- */
   const li = (p, right, tag = 'li') => { const e = document.createElement(tag), i = document.createElement('i'), n = document.createElement('span'); i.style.background = css(p.id); n.textContent = p.name; e.append(i, n); if (right !== undefined) { const b = document.createElement('b'); b.textContent = right; e.append(b); } return e; };
@@ -68,11 +68,11 @@ export function createDuel(api) {
   try { $('dname').value = localStorage.getItem('splitlane-name') || ''; } catch { } $('dname').onchange = () => { try { localStorage.setItem('splitlane-name', clean($('dname').value)); } catch { } };
   const slot = () => { for (let i = 0; i < MAX; i++) if (!room.some(p => p.id === i)) return i; return -1; };
   const join1 = (o) => { const id = slot(); if (id < 0) return null; const p = { id, name: 'Rider', b: 0, score: 0, bot: false, ...o }; const base = p.name; for (let n = 2; room.some(q => q.name === p.name); n++) p.name = base.slice(0, 8) + n; room.push(p); lobby(); return p; };
-  const addBot = () => join1({ name: BOTS.find(n => !room.some(p => p.name === n)) || 'Bot', b: Math.random() * K.BIKES.length | 0, bot: true });
+  const addBot = () => join1({ name: BOTS.find(n => !room.some(p => p.name === n)) || 'Bot', b: Math.random() * K.RIDES.length | 0, bot: true });
 
   /* ---------- rounds ---------- */
   function enter() { if (on) return; on = true; $('duelP').hidden = true; $('dhud').hidden = false; $('dhelp').textContent = kind === 'local' ? 'P1: A D steer, Space shove.  P2: ← → steer, Enter shove.' : api.coarse ? 'Slide to steer. Tap Shove to ram.' : '← → steer, Space shove, ↑ ↓ speed'; $('shove').hidden = kind === 'local' || !api.coarse; $('cd').hidden = kind === 'local'; api.enter(); }
-  function setup(sd) { seed = sd; phase = 'count'; t = 0; winner = -1; first = true; r = grid(pl.length); inp = pl.map(() => ({ x: 0, g: 0, k: 0 })); foc = Math.max(0, me); api.reset(true); const ph = phases(seed); U.uTr.value.set(ph[0], ph[1], 0, 0); rigs.forEach((q, i) => { const p = pl[i]; q.g.visible = !!p; q.f = null; q.lean = 0; if (!p) return; [q.b.geometry, q.m.geometry] = geos(p); for (const o of [q.b, q.m]) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); } q.e.textContent = p.name; q.e.style.background = css(p.id); }); $('dend').hidden = true; hudKey = ''; hud(); }
+  function setup(sd) { seed = sd; phase = 'count'; t = 0; winner = -1; first = true; r = grid(pl.length); r.forEach((a, i) => { if (K.isCar(pl[i].b)) Object.assign(a, { w: .94, l: 2.05, m: 1.55 }); }); inp = pl.map(() => ({ x: 0, g: 0, k: 0 })); foc = Math.max(0, me); api.reset(true); const ph = phases(seed); U.uTr.value.set(ph[0], ph[1], 0, 0); rigs.forEach((q, i) => { const p = pl[i]; q.g.visible = !!p; q.f = null; q.lean = 0; if (!p) return; [q.b.geometry, q.m.geometry] = geos(p); q.car = K.isCar(p.b); q.l.scale.setScalar(q.car ? 1.02 : 1.16); for (const o of [q.b, q.m]) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); } q.e.textContent = p.name; q.e.style.background = css(p.id); }); $('dend').hidden = true; hudKey = ''; hud(); }
   function newRound() { pl = room.slice(); round++; me = kind === 'local' ? 0 : pl.findIndex(p => p.me); setup(1 + Math.random() * 1e4 | 0); }
   function match() { if (room.length < 2) return; room.forEach(p => p.score = 0); enter(); newRound(); }
   const zOf = s => api.P.s - s;
@@ -93,8 +93,8 @@ export function createDuel(api) {
   function bot(i, dt) {
     const a = r[i], d = a.s - START, h = halfWidth(d + 25); let b = null; for (const o of r) if (o !== a && !o.dead && Math.abs(o.s - a.s) < 9 && (!b || Math.abs(o.x - a.x) < Math.abs(b.x - a.x))) b = o;
     let goal = b ? b.x + (Math.abs(b.x) > .8 ? -Math.sign(b.x) : Math.sign(a.x - b.x) || 1) * 1.5 : 0; const edge = Math.max(.3, h - 1.5); goal = clamp(goal, -edge, edge);
-    for (let k = Math.max(0, Math.floor((d - 260) / 86)); k <= Math.min(LAST_WRECK, Math.floor((d - 200) / 86) + 1); k++) { const w = wreck(seed, k), g = w.d - d; if (g > -4 && g < 50 && Math.abs(goal - w.x) < w.hw + 1.3) goal = w.x + (w.x > 0 ? -1 : 1) * (w.hw + 1.7); }
-    const push = curve(phases(seed), d + 4) * a.v * a.v * .2 / 8.6, out = b ? Math.sign(b.x - a.x) : 0, near = b && Math.abs(b.x - a.x) < 3 && Math.abs(b.s - a.s) < 1.7, safe = b && Math.abs(a.x + out * 2.6) < h - .8 && out * b.x > -1.2, k = near && safe && t > 1.5 && Math.random() < dt * 1.1 ? 1 : 0;
+    for (let k = Math.max(0, Math.floor((d - 260) / 86)); k <= Math.min(LAST_WRECK, Math.floor((d - 200) / 86) + 1); k++) { const w = wreck(seed, k), g = w.d - d; if (g > -4 && g < 50 && Math.abs(goal - w.x) < w.hw + .8 + a.w) goal = w.x + (w.x > 0 ? -1 : 1) * (w.hw + 1.2 + a.w); }
+    const push = curve(phases(seed), d + 4) * a.v * a.v * .2 / 8.6, out = b ? Math.sign(b.x - a.x) : 0, near = b && Math.abs(b.x - a.x) < 2.1 + a.w + b.w && Math.abs(b.s - a.s) < .6 + a.l, safe = b && Math.abs(a.x + out * 2.6) < h - .8 && out * b.x > -1.2, k = near && safe && t > 1.5 && Math.random() < dt * 1.1 ? 1 : 0;
     return { x: k ? out : clamp((goal - a.x) * .5 + push * .9, -.95, .95), g: 0, k };
   }
 
@@ -145,7 +145,7 @@ export function createDuel(api) {
   }
   function draw(dt, D, ph) {
     r.forEach((a, i) => { const q = rigs[i], f = q.f, k = curve(ph, a.s - START); q.roll -= a.v * dt / .38; q.b.material.uniforms.uRoll.value = q.roll;
-      if (!f) { q.lean = lerp(q.lean, clamp(-a.vx * .045 - k * a.v * a.v * .017, -.8, .8), 1 - Math.exp(-dt * 11)); q.g.position.set(a.x, .02, zOf(a.s)); q.g.rotation.y = -Math.atan(slope(ph, a.s - START) - U.uTr.value.w); q.l.rotation.set(0, -a.vx * .012, q.lean); q.m.rotation.z = q.lean * .2; if (a.stun > .1) q.l.rotation.y += Math.sin(clock * 34) * .12; if ((Math.abs(a.vx) > 7 || a.dash > 0 || Math.abs(k) > .009) && Math.random() < dt * 30) puff(a.x, .13, zOf(a.s) + 1.15, .13, { life: rnd(.3, .55), vz: -a.v * .86, vy: rnd(.1, .6), grow: 2.1, dust: pl[i] ? [4, 3, 5, 3, 2, 2, 5, 0][pl[i].id] : 0 }); if (a.boost > 0 && Math.random() < dt * 40) puff(a.x + .2, .6, zOf(a.s) + 1.2, .1, { life: .3, fire: 1, vz: -a.v * .7, grow: .8 }); return; }
+      if (!f) { q.lean = lerp(q.lean, q.car ? clamp(a.vx * .008 + k * a.v * a.v * .003, -.1, .1) : clamp(-a.vx * .045 - k * a.v * a.v * .017, -.8, .8), 1 - Math.exp(-dt * 11)); q.g.position.set(a.x, .02, zOf(a.s)); q.g.rotation.y = -Math.atan(slope(ph, a.s - START) - U.uTr.value.w); q.l.rotation.set(0, q.car ? -a.vx * .03 - k * a.v * a.v * .009 : -a.vx * .012, q.lean); q.m.rotation.z = q.lean * .2; if (a.stun > .1) q.l.rotation.y += Math.sin(clock * 34) * .12; if ((Math.abs(a.vx) > 7 || a.dash > 0 || Math.abs(k) > .009) && Math.random() < dt * 30) puff(a.x + (q.car ? (Math.random() < .5 ? -.76 : .76) : 0), .13, zOf(a.s) + (q.car ? 1.6 : 1.15), q.car ? .17 : .13, { life: rnd(.3, .55), vz: -a.v * .86, vy: rnd(.1, .6), grow: 2.1, dust: pl[i] ? [4, 3, 5, 3, 2, 2, 5, 0][pl[i].id] : 0 }); if (a.boost > 0 && Math.random() < dt * 40) puff(a.x + .2, q.car ? .35 : .6, zOf(a.s) + (q.car ? 2.3 : 1.2), .1, { life: .3, fire: 1, vz: -a.v * .7, grow: .8 }); return; }
       f.t += dt; f.vy -= 15 * dt; f.y += f.vy * dt; f.x += f.vx * dt; f.v *= Math.exp(-dt * .6); f.s += f.v * dt; f.az -= f.sg * dt * 4.6; f.ax -= dt * 2; if (f.how === 2 && f.y < 0) { f.y = 0; f.vy *= -.3; f.v *= .8; } q.g.position.set(f.x, f.y, zOf(f.s)); q.l.rotation.set(0, 0, 0); q.b.rotation.set(f.ax, 0, f.az); q.m.position.set(f.sg * f.t * 1.6, f.t * 1.2, 0); q.m.rotation.set(-f.ax * 1.6, f.az * .4, f.az * 1.3);
       if (f.how === 1 && f.y < -9 && !f.done) { f.done = true; q.g.visible = false; nz(1.1, 900, 80, .8, 'lowpass'); if (mine(i)) shake = Math.max(shake, .6); for (let n = 0; n < 18; n++) puff(f.x + rnd(-1.5, 1.5), -9 + rnd(0, 2), zOf(f.s) + rnd(-1.5, 1.5), rnd(.5, 1.2), { life: rnd(.8, 1.9), vy: rnd(3, 13), vx: rnd(-4, 4), vz: -api.P.v * .6, fire: n % 4 ? 1 : 0, grow: 1.4 }); } });
     const i0 = Math.max(0, Math.floor((D - 300) / 86)); wm.forEach((_, k) => { const i = i0 + k, w = i <= LAST_WRECK ? wreck(seed, i) : null, m = wm[i % 5]; m.visible = !!w; if (!w) return; const z = D - w.d; m.geometry = api.models[w.kind]; m.position.set(w.x, .02, z); m.rotation.set(0, (hash(seed, i + 77) - .5) * .7 + (hash(seed, i + 55) > .5 ? Math.PI : 0), 0); if (z > -120 && z < 8 && Math.random() < dt * 10) puff(w.x + rnd(-.5, .5), 1.1, z + rnd(-1, 1), rnd(.22, .5), { life: rnd(.5, 1.1), vy: rnd(1.5, 4), vz: -api.P.v, fire: Math.random() < .7 ? 1 : 0, grow: 1.1 }); });
@@ -155,11 +155,11 @@ export function createDuel(api) {
   const v = new T.Vector3(); let cam0 = null, vw = [1, 1]; const TX = z => { const d = U.uD.value - z, tr = U.uTr.value; return centre([tr.x, tr.y], d) - tr.z - tr.w * (d - U.uD.value); }, scr = (x, y, z) => { v.set(x + TX(z), y, z).project(cam0); return [clamp((v.x * .5 + .5) * vw[0], 60, vw[0] - 60), clamp((-v.y * .5 + .5) * vw[1], 60, vw[1] - 100)]; };
   const tP = new T.Vector3(), tL = new T.Vector3(), cP = new T.Vector3(), cL = new T.Vector3(); let snap = -1, tilt = 0;
   function camera(dt, cam, W, H, calm) { cam0 = cam; vw = [W, H]; const port = H > W, live = r.filter(a => !a.dead), two = kind === 'local' && live.length > 1, fx = two ? (r[0].x + r[1].x) / 2 : rigs[foc]?.f ? rigs[foc].f.x * .6 : rigs[me]?.f && rigs[me].f.t < 1.5 ? rigs[me].f.x * .6 : r[foc]?.x || 0, sp = two ? Math.abs(r[0].x - r[1].x) : 0; tP.set(fx * .62, 5.6 + sp * .12, 8.4 + sp * .3 + (port ? 3 : 0)); tL.set(fx * .7 + TX(-20) * .45, .5, -8); const k = snap !== round || cP.y === 0 ? 1 : 1 - Math.exp(-dt * 7); snap = round; cP.lerp(tP, k); cL.lerp(tL, k); shake *= Math.exp(-dt * 5); const s = calm ? 0 : shake * .4; tilt = lerp(tilt, calm ? 0 : clamp(curve(phases(seed), U.uD.value + 10) * 9, -.1, .1), 1 - Math.exp(-dt * 3)); cam.position.set(cP.x + rnd(-s, s), cP.y + rnd(-s, s), cP.z); cam.up.set(tilt, 1, 0).normalize(); cam.lookAt(cL); cam.fov = port ? 72 : 62; cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    rigs.forEach((q, i) => { const g = q.g.position; v.set(g.x + TX(g.z), g.y + 2.5, g.z).project(cam); const vis = q.g.visible && !q.f && phase !== 'end' && phase !== 'done' && Math.abs(v.x) < 1.1 && v.z < 1 && i < r.length; q.e.style.visibility = vis ? 'visible' : 'hidden'; if (vis) q.e.style.transform = `translate(${(v.x * .5 + .5) * W}px,${(-v.y * .5 + .5) * H}px) translate(-50%,-100%)`; }); }
+    rigs.forEach((q, i) => { const g = q.g.position; v.set(g.x + TX(g.z), g.y + (q.car ? 1.9 : 2.5), g.z).project(cam); const vis = q.g.visible && !q.f && phase !== 'end' && phase !== 'done' && Math.abs(v.x) < 1.1 && v.z < 1 && i < r.length; q.e.style.visibility = vis ? 'visible' : 'hidden'; if (vis) q.e.style.transform = `translate(${(v.x * .5 + .5) * W}px,${(-v.y * .5 + .5) * H}px) translate(-50%,-100%)`; }); }
 
   /* ---------- panel ---------- */
   $('dhost').onclick = open; $('djoin').onclick = () => join($('din').value); $('din').onkeydown = e => { if (e.key === 'Enter') join($('din').value); }; $('dadd').onclick = addBot; $('drem').onclick = () => { const i = room.map(p => p.bot).lastIndexOf(true); if (i >= 0) room.splice(i, 1); lobby(); }; $('dstart').onclick = match; $('dre').onclick = () => { if (host()) { if (room.length < 2) return gone('Everyone left'); match(); } }; $('dq').onclick = $('dquit').onclick = leave;
-  $('dlocal').onclick = () => { closeNet(); kind = 'local'; room = []; join1({ name: 'P1', b: api.bike(), me: true }); join1({ name: 'P2', b: (api.bike() + 2) % K.BIKES.length }); match(); };
+  $('dlocal').onclick = () => { closeNet(); kind = 'local'; room = []; join1({ name: 'P1', b: api.bike(), me: true }); join1({ name: 'P2', b: K.isCar(api.bike()) ? K.BIKES.length + 1 : 2 }); match(); };
   $('dbot').onclick = () => { closeNet(); kind = 'bot'; room = []; join1({ name: clean($('dname').value) || 'You', b: api.bike(), me: true }); for (let i = 0; i < 3; i++) addBot(); match(); };
   $('dback').onclick = () => { const was = !$('droom').hidden; closeNet(); room = []; phase = 'idle'; inRoom(false); status(''); if (!was) $('duelP').hidden = true; };
   $('dcopy').onclick = async () => { try { await navigator.clipboard.writeText($('dlink').value); $('dcopy').textContent = 'Copied'; } catch { $('dlink').select(); $('dcopy').textContent = 'Press Ctrl+C'; } setTimeout(() => $('dcopy').textContent = 'Copy link', 1600); };

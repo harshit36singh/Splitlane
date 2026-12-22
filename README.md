@@ -1,6 +1,6 @@
 # Splitlane
 
-A cel-shaded 3D motorcycle traffic racer that runs in the browser. Hold the throttle, thread the traffic, unlock five bikes across five zones, or fight up to 7 friends over lava.
+A cel-shaded 3D motorcycle and car traffic racer that runs in the browser. Hold the throttle, thread the traffic, unlock five bikes and four cars across five zones, or fight up to 7 friends over lava.
 
 ![Splitlane](screenshot.png)
 
@@ -20,6 +20,7 @@ Follow the pink **racing line** to build your multiplier faster.
 Shove the other riders off a crumbling, winding road into the lava. Last one riding takes the round, first to 3 wins.
 
 - **Bends** throw you towards the outside edge, so steer into them. Signs show the direction.
+- **Cars** are heavier and hit harder, but they are wide, so wrecks and the narrowing road are a bigger problem.
 - **Boost pads** give a burst of speed and recharge your shove.
 - **Online**: make a room, share the link or 5-letter code, add bots if you like, press Start. Late joiners enter next round.
 - **Same keyboard**: P1 `A` `D` + `Space`, P2 `←` `→` + `Enter`
@@ -40,7 +41,7 @@ npx serve .
 - `index.html`: menus, HUD and styling
 - `game.js`: riding, traffic, scoring, cameras, zones, sound
 - `art.js`: shaders, ink outlines, shops, trees, people
-- `bikes.js`: the five motorcycles and their riders, all original designs
+- `bikes.js`: the five motorcycles, their riders and four cars, all original designs
 - `duel.js`: Hellfire Duel, its simulation and online play
 - `models.json`: traffic and prop models, see [CREDITS.md](CREDITS.md)
 

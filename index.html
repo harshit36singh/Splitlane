@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Splitlane</title>
-<meta name="description" content="Splitlane: a cel-shaded 3D motorcycle traffic racer in the browser.">
+<meta name="description" content="Splitlane: a cel-shaded 3D motorcycle and car traffic racer in the browser.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,125,900&family=Figtree:wght@500;700;800&display=swap">
 <style>
@@ -15,7 +15,7 @@ button{font:800 16px/1 Figtree,sans-serif;min-height:44px;padding:0 18px;border:
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
 </head><body>
-<canvas id="c" aria-label="Motorcycle game"></canvas>
+<canvas id="c" aria-label="Splitlane game"></canvas>
 <style>#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:22px;background:#e2342d;z-index:9;text-align:center;padding:24px}#load .d{font-size:clamp(44px,11vw,96px)}#load i{width:min(320px,70vw);height:16px;border:3px solid var(--ink);border-radius:9px;background:var(--pap);overflow:hidden;display:block}#lb{display:block;height:100%;width:3%;background:var(--yel)}</style>
 <div id="load"><div class="d">Splitlane</div><i><b id="lb"></b></i></div>
 <style>
@@ -23,16 +23,16 @@ button{font:800 16px/1 Figtree,sans-serif;min-height:44px;padding:0 18px;border:
 #menu h1{margin:0;font-size:clamp(46px,8.2vw,104px)}#menu .tag{margin:12px 0 0;font-weight:700;font-size:18px}
 .gar{width:min(400px,100%);background:var(--pap);color:var(--ink);border:3px solid var(--ink);border-radius:18px;padding:16px 18px 18px;box-shadow:0 6px 0 var(--ink)}
 .gar header{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:center}.gar h2{margin:0;font:italic 900 23px/1.1 Archivo,"Arial Black",Impact,sans-serif}.gar header button{padding:0;width:44px;flex:none}.gar p{margin:4px 0 0;font-size:14px}
-#dots{display:flex;gap:6px;justify-content:center;margin:10px 0}#dots i{width:9px;height:9px;border-radius:9px;border:2px solid var(--ink)}#dots i.on{background:var(--red)}
+#menu .tabs{margin:0 0 12px}.tabs button{min-height:44px}#dots{display:flex;gap:6px;justify-content:center;margin:10px 0}#dots i{width:9px;height:9px;border-radius:9px;border:2px solid var(--ink)}#dots i.on{background:var(--red)}
 #bars div{display:grid;grid-template-columns:78px 1fr 74px;align-items:center;gap:8px;font-size:14px;font-weight:700;margin:5px 0}#bars i{height:12px;border:2px solid var(--ink);border-radius:7px;overflow:hidden;background:#fff}#bars b{display:block;height:100%;background:var(--teal)}#bars em{font-style:normal;text-align:right}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.row #go,.row #dopen{flex:1 1 100%}#dopen{background:#2a1622;color:#ffb038}.row .m{flex:1}
 .bank{display:flex;gap:18px;font-weight:700;font-size:14px;margin-top:12px;justify-content:space-between}
 .util{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));display:flex;gap:10px}
-@media(max-width:700px){.util{top:auto;bottom:auto;position:static}#menu{padding-top:max(20px,env(safe-area-inset-top));padding-inline:16px}.gar{width:100%}#menu .tag{margin-bottom:10px}.util button{min-height:44px;padding:0 12px;font-size:14px}}
-@media(max-height:560px){#menu{flex-direction:row;align-items:flex-end}#menu h1{font-size:40px}.gar{padding:10px 14px}.gar p,#dots{display:none}.row{margin-top:8px}.util{top:14px;bottom:auto}}
+@media(max-width:700px){.util{top:auto;bottom:auto;position:static}#menu{padding-top:max(20px,env(safe-area-inset-top));padding-inline:16px}.gar{width:100%;padding:12px 16px 14px}.gar p,#menu .tag{display:none}#menu .tabs{margin-bottom:8px}.row{margin-top:10px}#menu h1{margin-bottom:12px}.util button{min-height:44px;padding:0 12px;font-size:14px}}
+@media(max-height:560px){#menu{flex-direction:row;align-items:flex-end}#menu h1{font-size:40px}.gar{padding:10px 14px}.gar p,#dots{display:none}#menu .tabs{margin:0 0 6px}.row{margin-top:8px}.util{top:14px;bottom:auto}}
 </style>
 <section id="menu" hidden><div><h1 class="d">Splitlane</h1><p class="tag s">Hold the throttle. Thread the traffic.</p><div class="util"><button id="snd">Sound on</button><button id="cred">Credits</button></div></div>
-<div class="gar"><header><button id="prev" aria-label="Previous bike">◀</button><div><h2 id="bn"></h2><p id="bs"></p></div><button id="next" aria-label="Next bike">▶</button></header><div id="dots"></div><div id="bars"></div>
+<div class="gar"><div class="row tabs"><button class="m" id="tb">Bikes</button><button class="m" id="tc">Cars</button></div><header><button id="prev" aria-label="Previous">◀</button><div><h2 id="bn"></h2><p id="bs"></p></div><button id="next" aria-label="Next">▶</button></header><div id="dots"></div><div id="bars"></div>
 <div class="row"><button class="m" id="one">One-way</button><button class="m" id="two">Oncoming x1.4</button><button class="big" id="go">Ride</button><button id="dopen">Hellfire Duel: multiplayer</button></div><div class="bank"><span>Points banked <b id="bank"></b></span><span>Best run <b id="mbest"></b></span></div></div></section>
 <style>
 #hud{position:fixed;inset:0;pointer-events:none;font-weight:700}#hud button{pointer-events:auto;min-height:44px;width:auto;padding:0 14px;font-size:14px}
@@ -73,6 +73,6 @@ button{font:800 16px/1 Figtree,sans-serif;min-height:44px;padding:0 18px;border:
 <h3>On this device</h3><div class="row"><button id="dlocal" class="m">Same keyboard</button><button id="dbot" class="m">Practice vs bots</button></div></div>
 <div id="droom" hidden><div class="d" id="dcode"></div><div class="row" id="dlr"><input id="dlink" readonly aria-label="Room link"><button id="dcopy">Copy link</button></div><ul id="dlist"></ul><div class="row" id="dhc"><button id="dadd" class="m">Add a bot</button><button id="drem" class="m">Remove bot</button></div><div class="row" style="margin-top:12px"><button class="big m" id="dstart">Start</button></div></div>
 <p id="dstat" role="status"></p><div class="row"><button id="dback">Back</button></div></div></section>
-<dialog id="creds" class="card"><h2>Credits</h2><p>Traffic, towers, boats, cacti, rocks, signs and guardrails: low-poly models by <a href="https://polyfork.dev" target="_blank" rel="noopener">Polyfork</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changes: recoloured, normals rebuilt, lamps added.</p><p>Motorcycles, riders, shops, trees, bridge, shaders and sound were made for this game. Rendered with three.js (MIT). Online play uses PeerJS (MIT).</p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="creds" class="card"><h2>Credits</h2><p>Traffic, towers, boats, cacti, rocks, signs and guardrails: low-poly models by <a href="https://polyfork.dev" target="_blank" rel="noopener">Polyfork</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Changes: recoloured, normals rebuilt, lamps added.</p><p>Playable cars, motorcycles, riders, shops, trees, bridge, shaders and sound were made for this game. Rendered with three.js (MIT). Online play uses PeerJS (MIT).</p><form method="dialog"><button>Close</button></form></dialog>
 <script type="module" src="./game.js"></script>
 </body></html>
