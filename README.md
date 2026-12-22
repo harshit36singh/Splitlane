@@ -28,7 +28,12 @@ Drive winding roads with the police after you. Heat climbs from 1 to 5 and bring
 
 ## Mountain Rally
 
-A 2.7 km dirt stage up and over a mountain against three rivals, with ramps, canyon gaps and cliff edges. The course is new every race.
+Two gravel stages against three rivals. The course is new every race.
+
+- **Summit Stage**: 3.6 km over a high mountain. Every crest is a jump, with huge ramps, canyons, tight bends, crowds and a helicopter overhead. Co-driver calls warn you early: `Left 2` is a tight bend, `Right 6` is nearly flat out, a yellow call means a big jump.
+- **Green Hills**: 2.7 km with smaller hills and easier ramps.
+
+Controls:
 
 - `↑` go, `↓` brake, `← →` steer, `Space` nitro
 - Hold a turn on the throttle to power-slide, which slowly fills nitro

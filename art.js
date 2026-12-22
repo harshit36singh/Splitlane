@@ -49,7 +49,7 @@ export const U = {
   uFog: { value: new T.Vector3(.7, .84, .92) }, uSkyT: { value: new T.Vector3(.25, .55, .8) }, uHill: { value: new T.Vector3(.4, .6, .5) },
   uEdge: { value: -9999 }, uZA: { value: 0 }, uZB: { value: 0 }, uRes: { value: new T.Vector2(1, 1) },
   uGA: { value: new T.Vector3() }, uGA2: { value: new T.Vector3() }, uGB: { value: new T.Vector3() }, uGB2: { value: new T.Vector3() },
-  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }, uTr: { value: new T.Vector4() }, uHead: { value: 0 }, uMtn: { value: 0 }, uCurv: { value: 0 }, uRv: { value: new T.Vector4() }, uH0: { value: 0 }, uGap: { value: [-999, -999, -999, -999, -999] }
+  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }, uTr: { value: new T.Vector4() }, uHead: { value: 0 }, uMtn: { value: 0 }, uBig: { value: 0 }, uCurv: { value: 0 }, uRv: { value: new T.Vector4() }, uH0: { value: 0 }, uGap: { value: [-999, -999, -999, -999, -999] }
 };
 
 const COMMON = /* glsl */`
@@ -68,12 +68,13 @@ vec3 fogged(vec3 c,float d){ float f=1.-exp(-pow(d/250.,2.2)); return mix(c,uFog
 `;
 
 /* ---------- duel track: the centreline bends as a function of distance (mirrored in duel.js) ---------- */
-const TRK = `uniform float uHell,uD,uMtn,uCurv,uH0,uGap[5]; uniform vec4 uTr,uRv;
-float RC(float d){ return smoothstep(40.,200.,d)*(22.*sin(d*.0131+uRv.x)+9.*sin(d*.027+uRv.y)+uCurv*4.6*sin(d*.043+uRv.z)); }
-float RH(float d){ float m=sin(clamp(d,0.,3000.)*.00104719755); return smoothstep(40.,200.,d)*(14.*sin(d*.0105+uRv.z)+4.5*sin(d*.029+uRv.w))+55.*m*m; }
+const TRK = `uniform float uHell,uD,uMtn,uCurv,uBig,uH0,uGap[5]; uniform vec4 uTr,uRv;
+float RC(float d){ return smoothstep(40.,200.,d)*(22.*sin(d*.0131+uRv.x)+9.*sin(d*.027+uRv.y)+uCurv*4.6*sin(d*.043+uRv.z)+uBig*6.*sin(d*.034+uRv.w)); }
+float CR(float d){ if(d<200.||d>3480.) return 0.; float m=mod(d,260.); return m<70.?10.*pow(m/70.,1.9):10.*(1.-smoothstep(70.,132.,m)); }
+float RH(float d){ float L=mix(3000.,3640.,uBig), m=sin(clamp(d,0.,L)*3.14159265/L); return smoothstep(40.,200.,d)*(14.*sin(d*.0105+uRv.z)+mix(4.5,2.2,uBig)*sin(d*.029+uRv.w))+mix(55.,170.,uBig)*m*m+uBig*CR(d); }
 float RG(float d){ float g=0.; for(int i=0;i<5;i++) g=max(g,smoothstep(16.,11.,abs(d-uGap[i]))); return g; }
 float RP(float x,float d){ float u=max(0.,abs(x)-8.5), S=clamp(2.2*sin(d*.0045+uRv.x),-1.,1.), f=(x>0.?1.:-1.)*S, n=.75+.3*sin(d*.071+x*.05)+.22*sin(d*.19-x*.11), m=u*.95*n;
-  return (f>0.?f*70.*(1.-exp(-m/70.)):f*60.*(1.-exp(-m/60.)))-26.*RG(d)-.35*smoothstep(9.,6.5,abs(x)); }
+  return (f>0.?f*mix(70.,140.,uBig)*(1.-exp(-m/mix(70.,140.,uBig))):f*mix(60.,150.,uBig)*(1.-exp(-m/mix(60.,150.,uBig))))-26.*RG(d)-.35*smoothstep(9.,6.5,abs(x)); }
 float TC(float d){ return uMtn>.5||uCurv>.5?RC(d):smoothstep(60.,220.,d)*(13.*sin(d*.02244+uTr.x)+4.*sin(d*.03307+uTr.y)); }
 float TX(float z){ if(uHell<.5&&uMtn<.5&&uCurv<.5) return 0.; float d=uD-z; return TC(d)-uTr.z-uTr.w*(d-uD); }
 float TY(float z){ return uMtn>.5?RH(uD-z)-uH0:0.; }
@@ -156,7 +157,7 @@ void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=vec3(0.,1.,0.);
   #endif
   vH=uMtn>.5?RH(uD-vW.z)+vW.y:0.; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
 const GFS = COMMON + /* glsl */`
-uniform float uEdge,uZA,uZB,uTwoWay,uHell,uD; uniform vec3 uGA,uGA2,uGB,uGB2; uniform float uMtn,uGap[5]; varying vec3 vW,vN; varying float vD,vH;
+uniform float uEdge,uZA,uZB,uTwoWay,uHell,uD; uniform vec3 uGA,uGA2,uGB,uGB2; uniform float uMtn,uBig,uGap[5]; varying vec3 vW,vN; varying float vD,vH;
 void main(){
   float wz=mod(uS-vW.z,2000.); vec2 p=vec2(vW.x,wz); bool B=vW.z<uEdge; float zone=B?uZB:uZA; vec3 N=normalize(vN); vec3 b; float ink=1.; float rough=.0; float k; float em=0.; vec3 hot=vec3(0.);
   vec4 n1=texture(uNoise,p*vec2(.045,.02)), n2=texture(uNoise,p*.05), n3=texture(uNoise,p*.25);
@@ -195,7 +196,7 @@ void main(){
   vec3 g1=B?uGB:uGA,g2=B?uGB2:uGA2; float t=smoothstep(.49,.51,n2.r+(n3.g-.5)*.25); b=mix(g1,g2,t);
   b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; b=mix(b,b*vec3(1.16,1.1,.9),smoothstep(.6,.62,n3.a)*.8); b=mix(b,b*.86,smoothstep(.64,.66,1.-n3.a)); 
   b=mix(b,vec3(.6,.53,.45),(1.-smoothstep(9.7,10.4,abs(vW.x)+(n3.a-.5)*1.4))*.8); rough=.5; ink=.7;
-  if(uMtn>.5){ float nn=(n3.a-.5); b=mix(g1,g2,t); b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; float rk=smoothstep(.79,.76,N.y+nn*.16); vec3 rc=mix(vec3(.56,.5,.5),vec3(.44,.4,.44),step(.5,texture(uNoise,vec2(p.x*.02,vH*.09)).a)); b=mix(b,rc,rk); float sn=smoothstep(44.,45.,vH+(n2.a-.5)*22.-rk*9.); b=mix(b,vec3(.93,.95,.98),sn); float gd=99.; for(int i=0;i<5;i++) gd=min(gd,abs(uD-vW.z-uGap[i])); float gr=step(gd+nn*2.5,18.6); b=mix(b,vec3(.6,.49,.39),(1.-smoothstep(6.8,7.8,abs(vW.x)+nn*1.4))*.9*(1.-gr)); float st=step(.5,fract(vH*.22+n2.a*1.3)); b=mix(b,mix(vec3(.42,.36,.39),vec3(.55,.47,.46),st)*(1.-.25*step(gd,9.)),gr); }
+  if(uMtn>.5){ float nn=(n3.a-.5); b=mix(g1,g2,t); b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; float rk=smoothstep(.79,.76,N.y+nn*.16); vec3 rc=mix(vec3(.56,.5,.5),vec3(.44,.4,.44),step(.5,texture(uNoise,vec2(p.x*.02,vH*.09)).a)); b=mix(b,rc,rk); float sn=smoothstep(mix(44.,128.,uBig),mix(45.,129.,uBig),vH+(n2.a-.5)*22.-rk*9.); b=mix(b,vec3(.93,.95,.98),sn); float gd=99.; for(int i=0;i<5;i++) gd=min(gd,abs(uD-vW.z-uGap[i])); float gr=step(gd+nn*2.5,18.6); b=mix(b,vec3(.6,.49,.39),(1.-smoothstep(6.8,7.8,abs(vW.x)+nn*1.4))*.9*(1.-gr)); float st=step(.5,fract(vH*.22+n2.a*1.3)); b=mix(b,mix(vec3(.42,.36,.39),vec3(.55,.47,.46),st)*(1.-.25*step(gd,9.)),gr); }
 #endif
 #ifdef WATER
   vec2 q=vec2(vW.x,wz); float t=uTime*.03; float a=texture(uNoise,q*vec2(.02,.05)+vec2(t,t*.6)).a, c2=texture(uNoise,q*vec2(.03,.075)-vec2(t*.8,0.)).a;
@@ -375,8 +376,13 @@ export const personGeo = v => { const b = new Build(), sk = [0xc98d68, 0x8a5a40,
 export const skidGeo = () => { const g = new T.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2); return new Build().add(g, 0x2b2932, M.line).geo(); };
 
 /* ---------- Mountain Rally pieces ---------- */
-export const rampGeo = full => { const b = new Build(), W = full ? 12.4 : 6.6, L = 9, H = full ? 3 : 2.4, n = 9, h = t => H * Math.pow(t, 1.6), P = (x, i) => [x, h(i / n), -L * i / n]; const quad = (a, c, d, e, col) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...a, ...c, ...d, ...a, ...d, ...e], 3)); g.computeVertexNormals(); b.add(g, col); }; for (let i = 0; i < n; i++) { const c = i % 3 === 0 ? 0xe2342d : 0xf1e9da, m = 4; for (let k = 0; k < m; k++) { const x0 = -W / 2 + W * k / m, x1 = x0 + W / m; quad(P(x0, i), P(x1, i), P(x1, i + 1), P(x0, i + 1), k === 0 || k === m - 1 ? c : 0xa9794f); } for (const s of [-1, 1]) { const x = s * W / 2, a = P(x, i), d = P(x, i + 1); quad([x, -.6, a[2]], [x, -.6, d[2]], d, a, 0x7a5238); } } quad([-W / 2, -.6, -L], [W / 2, -.6, -L], [W / 2, H, -L], [-W / 2, H, -L], 0x5f3f2e); for (let k = 0; k < 5; k++) b.box(.2, H + .4, .2, -W / 2 + .3 + (W - .6) * k / 4, H / 2 - .4, -L - .06, 0x7a5238); for (const s of [-1, 1]) for (const z of [0, -L]) { b.box(.09, 1.9, .09, s * (W / 2 + .35), z ? H * .5 + .7 : .7, z, 0xf1e9da); b.box(.05, .5, .75, s * (W / 2 + .35), z ? H * .5 + 1.4 : 1.4, z + .4, 0xffc21a); } return b.geo(); };
+export const rampGeo = (full, L = 9, H = full ? 3 : 2.4) => { const b = new Build(), W = full ? 12.4 : 6.6, n = 9, h = t => H * Math.pow(t, 1.6), P = (x, i) => [x, h(i / n), -L * i / n]; const quad = (a, c, d, e, col) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...a, ...c, ...d, ...a, ...d, ...e], 3)); g.computeVertexNormals(); b.add(g, col); }; for (let i = 0; i < n; i++) { const c = i % 3 === 0 ? 0xe2342d : 0xf1e9da, m = 4; for (let k = 0; k < m; k++) { const x0 = -W / 2 + W * k / m, x1 = x0 + W / m; quad(P(x0, i), P(x1, i), P(x1, i + 1), P(x0, i + 1), k === 0 || k === m - 1 ? c : 0xa9794f); } for (const s of [-1, 1]) { const x = s * W / 2, a = P(x, i), d = P(x, i + 1); quad([x, -.6, a[2]], [x, -.6, d[2]], d, a, 0x7a5238); } } quad([-W / 2, -.6, -L], [W / 2, -.6, -L], [W / 2, H, -L], [-W / 2, H, -L], 0x5f3f2e); for (let k = 0; k < 5; k++) b.box(.2, H + .4, .2, -W / 2 + .3 + (W - .6) * k / 4, H / 2 - .4, -L - .06, 0x7a5238); for (const s of [-1, 1]) for (const z of [0, -L]) { b.box(.09, 1.9, .09, s * (W / 2 + .35), z ? H * .5 + .7 : .7, z, 0xf1e9da); b.box(.05, .5, .75, s * (W / 2 + .35), z ? H * .5 + 1.4 : 1.4, z + .4, 0xffc21a); } return b.geo(); };
 export const archGeo = fin => { const b = new Build(), c = fin ? 0x25232d : 0xe2342d; for (const s of [-1, 1]) { b.hull([[s * 8.2, -1, 0], [s * 8.2, 4.2, 0], [s * 7.4, 6.2, 0]], [.75, .72, .72], c, 0, { seg: 10, rings: 7, cn: 2 }); b.hull([[s * 7.5, 6.1, 0], [0, 7.1, 0]], [.72, .74], c, 0, { seg: 10, rings: 6, cn: 1 }); } for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) b.box(.75, .62, .12, -4.9 + i * .753, 5.05 + j * .62, .1, (i + j) % 2 ? 0x25232d : 0xf6f1e6); b.box(10.8, .1, .16, 0, 4.7, .1, c); return b.geo(); };
+export const flagGeo = v => { const b = new Build(), c = [0xe2342d, 0xffc21a, 0x2563d9][v]; b.cyl(.045, .06, 5, 0, 2.3, 0, 0xf1e9da, 0, 0, 8); for (let i = 0; i < 7; i++) b.box(.05, .5, .95 - i * .06, 0, 4.5 - i * .52, .5 - i * .03, i % 3 === 1 ? 0xf6f1e6 : c); return b.geo(); };
+export const bannerGeo = v => { const b = new Build(), c = [0xe2342d, 0xffc21a, 0x2563d9][v]; for (const z of [-1.9, 0, 1.9]) b.box(.07, 1.5, .07, .06, .4, z, 0x3b3944); b.box(.06, .95, 3.96, 0, .72, 0, c); for (let i = 0; i < 6; i++) b.box(.075, .42, .28, 0, .72, -1.5 + i * .6, 0xf6f1e6, 0, [.45, 0, 0]); return b.geo(); };
+export const tentGeo = () => { const b = new Build(); for (const x of [-1.7, 1.7]) for (const z of [-1.7, 1.7]) b.box(.08, 2.6, .08, x, 1, z, 0xd8d3c6); b.cyl(.1, 2.75, 1.1, 0, 2.8, 0, 0xf6f1e6, 0, [0, Math.PI / 4, 0], 4); b.box(3.5, .3, 3.5, 0, 2.2, 0, 0xe2342d); return b.geo(); };
+export const heliGeo = () => { const b = new Build(), c = 0xffc21a, k = 0x25232d; b.ell(1.05, 1.05, 1.9, 0, 0, 0, (x, y, z) => z < -.5 && y > -.35 ? [0x27384a, M.glass] : [c, 0]); b.hull([[0, .35, 1.2], [0, .45, 3], [0, .6, 5]], [.55, .28, .14], c, 0, { seg: 10, rings: 5, cn: 2 }); b.box(.08, 1.3, .7, 0, 1, 5, k); b.cyl(.12, .12, .6, 0, 1.2, 0, k); for (const s of [-1, 1]) { b.box(.09, .09, 3.2, s * .95, -1.5, -.1, k); for (const z of [-.8, .8]) b.box(.07, .7, .07, s * .85, -1.15, z, k); } return b.geo(); };
+export const rotorGeo = () => { const b = new Build(); for (const a of [0, Math.PI / 2]) b.box(9, .04, .28, 0, 0, 0, 0x25232d, 0, [0, a, 0]); return b.geo(); };
 export const tapeGeo = () => { const b = new Build(); for (const z of [-2, 2]) b.box(.07, 1.2, .07, 0, .5, z, 0xf1e9da); for (let i = 0; i < 8; i++) b.box(.03, .14, .5, 0, .92, -1.75 + i * .5, i % 2 ? 0xe2342d : 0xf6f1e6); return b.geo(); };
 
 /* ---------- Heat Run pieces ---------- */
