@@ -6,7 +6,7 @@ export const hex = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) 
 export const v3 = h => new T.Vector3(...hex(h));
 
 /* ---------- material ids stored in vertex colour alpha ---------- */
-export const M = { plain: 0, paint: 1, glass: 2, leaf: 3, brick: 4, tile: 5, glow: 6, metal: 7, blinkL: 8, blinkR: 9, brake: 10, plaster: 11, rock: 12, car: 13 };
+export const M = { plain: 0, paint: 1, glass: 2, leaf: 3, brick: 4, tile: 5, glow: 6, metal: 7, blinkL: 8, blinkR: 9, brake: 10, plaster: 11, rock: 12, car: 13, gloss: 14, line: 15 };
 
 /* ---------- tileable painted noise: R broad blotches, G fine speckle, B brush strokes, A mid ---------- */
 export function noiseTexture(size = 512) {
@@ -100,7 +100,8 @@ void main(){
   float rough=.16, gloss=0.;
   if(m==1){ b*=vT; gloss=1.; rough=.06; }
   else if(m==13){ gloss=.7; rough=.06; if(max(b.r,max(b.g,b.b))<.36&&an.y<.93&&vO.y>.95) m=2; }
-  else if(m==3){ b*=vT; rough=1.15; ns=texture(uNoise,uv*.4); }
+  else if(m==14){ gloss=.85; rough=.05; }
+  else if(m==3){ b*=vT; rough=.95; ns=texture(uNoise,uv*.3); ns.g=mix(ns.a,ns.g,.45); }
   else if(m==4||m==11) b*=vT;
   else if(m==7) gloss=1.;
   else if(m==12) rough=.7;
@@ -109,18 +110,19 @@ void main(){
     b*=1.+(h-.5)*.16*fade; b=mix(b,b*.72,fade*.75*max(step(f.y,.12),step(f.x,.06))*step(.35,ns.a)); }
   if(m==5){ vec2 q=uv/vec2(.6,.36); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float fade=1.-smoothstep(20.,60.,vD); b*=1.-.32*fade*max(step(f.y,.14),step(f.x,.07)); }
   // painted blotches
-  float paint=floor(ns.r*5.)/4.-.45; b*=1.+paint*(m==3?.18:m==1||m==13||m==2?.05:.15);
-  b*=1.+(ns.b-.5)*(m==1||m==13||m==2?.04:.13);
+  float paint=floor(ns.r*5.)/4.-.45; b*=1.+paint*(m==3?.18:m==1||m>=13||m==2?.03:.1);
+  b*=1.+(ns.b-.5)*(m==1||m>=13||m==2?.02:.08);
   float sh=shadowAt(vW,N); float ndl=dot(N,uSun);
   float lit=smoothstep(-.03,.03,ndl-.1+(ns.g-.5)*rough)*sh;
-  vec3 c=mix(b*uShadeC,b*uSunC,lit);
+  vec3 sc=b*uShadeC; if(m==3){ float warm=step(vT.g+.04,vT.r); sc=mix(b*vec3(.42,.6,.42)*mix(vec3(1.),uShadeC*2.,.35),vec3(vT.r*.74,vT.g*.42,vT.b*.62+.12),warm); b=mix(b,mix(b,vec3(1.,.9,.7),.3),warm); }
+  vec3 c=mix(sc,b*uSunC,lit);
   vec3 V=normalize(cameraPosition-vW), R=reflect(-V,N);
   if(m==3){ float hi=smoothstep(-.03,.03,ndl-.74+(ns.g-.5)*1.1)*sh; c=mix(c,min(b*1.28+vec3(.09,.09,0.),1.),hi*.75); float lo=smoothstep(-.03,.03,-N.y-.35+(ns.g-.5)*.9); c*=1.-.22*lo; }
   if(gloss>0.){ float r=smoothstep(.0,.04,R.y-.3+(ns.a-.5)*.12)*smoothstep(.0,.04,.66-R.y); c+=(vec3(.17,.2,.24)*r*gloss)*(.35+.65*lit);
     float sp=smoothstep(.955,.965,dot(R,uSun))*lit; c=mix(c,vec3(1.),sp*.9*gloss); }
   if(m==2){ vec3 g=vec3(.13,.2,.31); float k=fract((uv.x*.8+uv.y)*.55+.15); float st=step(.62,k)*step(k,.86)+step(.91,k)*step(k,.95);
     g=mix(g,vec3(.42,.62,.74),st*.75); g=mix(g*.72,g,lit); c=g; }
-  if(m==6) c=vC.rgb*1.08;
+  if(m==6) c=vC.rgb*1.08; if(m==15){ if(ns.a*.6+ns.g*.4<.3) discard; c=mix(b*uShadeC*1.25,b*uSunC,sh); }
   if(m==8||m==9){ float on=(m==8?uBL:uBR)*uBlink; c=mix(vec3(.55,.24,.05),vec3(1.,.72,.12),on); }
   if(m==10) c=mix(vec3(.55,.05,.09),vec3(1.,.2,.16),uBrake);
   oCol=vec4(fogged(c,vD),1.); oGeo=vec4(octa(N),1./vD,ink*(1.-smoothstep(120.,260.,vD)));
@@ -148,37 +150,38 @@ void main(){
   float wz=mod(uS-vW.z,2000.); vec2 p=vec2(vW.x,wz); bool B=vW.z<uEdge; float zone=B?uZB:uZA; vec3 N=normalize(vN); vec3 b; float ink=1.; float rough=.0; float k; float em=0.; vec3 hot=vec3(0.);
   vec4 n1=texture(uNoise,p*vec2(.045,.02)), n2=texture(uNoise,p*.05), n3=texture(uNoise,p*.25);
 #ifdef ROAD
-  b=vec3(.455,.45,.465); b*=1.+(floor(n1.a*4.)/3.-.5)*.13;                 // broad washes
-  b=mix(b,vec3(.55,.525,.49),smoothstep(.6,.625,n2.r+(n3.g-.5)*.16)*.5);   // sun-bleached patches
-  b=mix(b,b*.84,smoothstep(.6,.62,1.-n2.r+(n3.g-.5)*.16)*.6);
-  b*=1.+(texture(uNoise,p*vec2(.5,.06)).g-.5)*.12;                         // directional grain
-  float lx=mod(p.x+7.,3.5); float tr=min(abs(lx-1.05),abs(lx-2.45)); b*=1.-.08*smoothstep(.42,.1,tr+(n3.a-.5)*.3);
-  b*=1.-.34*smoothstep(6.95,7.8,abs(p.x)+(n3.a-.5)*.9);                    // grime by the kerb
+  b=vec3(.475,.462,.475); float n5=texture(uNoise,p*vec2(.02,.014)).r;
+  b=mix(b,vec3(.525,.5,.49),smoothstep(.55,.57,n5+(n3.a-.5)*.05)*.75); b=mix(b,vec3(.415,.41,.43),smoothstep(.6,.615,1.-n5+(n3.a-.5)*.05)*.75);
+  b=mix(b,b*1.07,smoothstep(.6,.62,n2.a)*.7); b*=1.+(n3.g-.5)*.045;
+  float lx=mod(p.x+7.,3.5);
+  b*=1.-.42*smoothstep(6.7,7.9,abs(p.x)+(texture(uNoise,p*vec2(.5,.09)).b-.5)*1.2);
   float wear=step(.27,n3.a*.55+texture(uNoise,p*vec2(.5,.25)).r*.5); float l=0.; float ax=abs(p.x);
   float dash=step(fract(wz/8.),.44); float ld=min(abs(ax-3.5),1e3); l=max(l,step(ld,.075)*dash);
   if(uTwoWay>.5) l=max(l,step(abs(ax-.17),.07)); else l=max(l,step(ax,.075)*dash);
   l=max(l,step(abs(ax-7.05),.075));
+  { float gx=4.1*sin(wz*.0157079633)+1.5*sin(wz*.0408407045+1.), on=smoothstep(-.35,-.2,sin(wz*.0094247780+.6)); if(uHell<.5&&uTwoWay<.5){ float e=abs(p.x-gx)+(n3.a-.5)*.22, hole=step(.3+.18*(1.-on),n2.a*.6+n3.a*.4)*step(.24,n3.r*.5+texture(uNoise,p*.12).a*.5); b=mix(b,vec3(.66,.24,.43),step(e,.72)*hole*step(.01,on)*.93); } }
   float cell=floor(wz/50.), v=fract(wz/50.)*50.; float lane=floor((p.x+7.)/3.5); float want=mod(cell*3.+1.,4.);
   if(ax<7.&&abs(lane-want)<.5&&v<7.){ float u=(lx-.55)/2.4; if(u>0.&&u<1.){ bool opp=uTwoWay>.5&&p.x>0.; float vv=opp?1.-v/7.:v/7.; float uu=opp?1.-u:u; l=max(l,step(.5,texture(uMark,vec2(uu*.5+(mod(cell,3.)>1.5?.5:0.),vv)).r)); } }
   if(zone<.5){ float cw=mod(wz,400.); if(cw<3.4&&ax<6.8) l=max(l,step(fract(p.x*.72),.5)); }
-  b=mix(b,vec3(.86,.85,.79),l*wear*.92); ink=.0;
+  b=mix(b,vec3(.83,.82,.76),l*wear*.9); ink=.0;
   if(uHell>.5){ float hw=7.8-4.3*smoothstep(700.,2000.,uD-vW.z)-1.5*smoothstep(2300.,3200.,uD-vW.z), ed=ax-hw-(n3.a-.5)*.7; if(ed>0.) discard; ink=1.;
     b=mix(vec3(.3,.235,.29),vec3(.4,.3,.35),floor(n1.a*4.)/3.); b=mix(b,b*.72,smoothstep(.6,.62,n2.r+(n3.g-.5)*.16)); b*=1.+(texture(uNoise,p*vec2(.5,.06)).g-.5)*.2; b=mix(b,vec3(.78,.6,.5),step(ax,.09)*dash*wear*.8);
     float cr=abs(texture(uNoise,p*.055).a-.5); em=max(step(cr,.0075)*step(.42,n2.r),step(-.16,ed)); hot=mix(vec3(1.,.36,.08),vec3(1.,.78,.25),max(step(cr,.003),step(-.06,ed))); b=mix(b,vec3(.5,.2,.16),smoothstep(-.9,-.2,ed)*.8); }
 #endif
 #ifdef PAVE
-  if(zone>.5&&abs(zone-2.)>.5) discard; if(zone>.5&&abs(vW.x)>10.) discard;
-  if(zone<.5){ if(abs(vW.x)<8.05){ b=vec3(.74,.72,.68); k=fract(wz/1.6); b*=1.-.35*step(k,.03); }
+  if(zone>4.5) discard; bool wild=zone>.5&&abs(zone-2.)>.5; if(zone>.5&&abs(vW.x)>(wild?9.7:10.)) discard;
+  if(wild){ float ax=abs(vW.x); if(ax<8.35) b=mix(vec3(.8,.14,.17),vec3(.86,.84,.79),step(.5,fract(wz/4.))); else if(ax<9.4){ b=vec3(.14,.44,.5); b*=1.-.4*step(fract(wz/.5+vW.x*.3),.07); b*=1.+(floor(n1.a*4.)/3.-.5)*.16; } else b=vec3(.74,.72,.68); b*=1.-.25*step(.62,n3.a); }
+  else if(zone<.5){ if(abs(vW.x)<8.05){ b=vec3(.74,.72,.68); k=fract(wz/1.6); b*=1.-.35*step(k,.03); }
     else { vec2 q=vec2(vW.x/1.5,wz/1.05); q.y+=.5*mod(floor(q.x),2.); vec2 f=fract(q),id=floor(q); float h=fract(sin(dot(id,vec2(12.99,78.23)))*43758.5);
-      b=mix(vec3(.69,.64,.6),vec3(.61,.58,.6),h); b*=1.+(n3.r-.5)*.18; b=mix(b,b*.62,step(.3,n3.a)*max(step(f.x,.028),step(f.y,.04))*(1.-smoothstep(30.,80.,vD))); } }
+      b=mix(vec3(.66,.62,.59),vec3(.57,.545,.56),h); b*=1.+(n3.r-.5)*.18; b=mix(b,b*.62,step(.3,n3.a)*max(step(f.x,.028),step(f.y,.04))*(1.-smoothstep(30.,80.,vD))); } }
   else { b=vec3(.78,.77,.75); b*=1.+(floor(n1.a*4.)/3.-.5)*.14; k=fract(wz/5.); b*=1.-.3*step(k,.012); }
   rough=.1;
 #endif
 #ifdef LAND
   if(abs(zone-2.)<.5||zone>4.5) discard;
   vec3 g1=B?uGB:uGA,g2=B?uGB2:uGA2; float t=smoothstep(.49,.51,n2.r+(n3.g-.5)*.25); b=mix(g1,g2,t);
-  b*=1.+(texture(uNoise,p*vec2(.35,.12)).b-.5)*.3; b=mix(b,b*1.13,smoothstep(.66,.68,n3.a)); 
-  b=mix(b,vec3(.6,.53,.45),(1.-smoothstep(8.6,9.4,abs(vW.x)+(n3.a-.5)*1.4))*.8); rough=.5; ink=.7;
+  b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; b=mix(b,b*vec3(1.16,1.1,.9),smoothstep(.6,.62,n3.a)*.8); b=mix(b,b*.86,smoothstep(.64,.66,1.-n3.a)); 
+  b=mix(b,vec3(.6,.53,.45),(1.-smoothstep(9.7,10.4,abs(vW.x)+(n3.a-.5)*1.4))*.8); rough=.5; ink=.7;
 #endif
 #ifdef WATER
   vec2 q=vec2(vW.x,wz); float t=uTime*.03; float a=texture(uNoise,q*vec2(.02,.05)+vec2(t,t*.6)).a, c2=texture(uNoise,q*vec2(.03,.075)-vec2(t*.8,0.)).a;
@@ -222,8 +225,9 @@ export const smokeMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
   fragmentShader: COMMON + /* glsl */`
   uniform vec3 uTint; varying vec3 vN,vW,vO; varying vec4 vI; varying float vD;
   void main(){ vec4 n=texture(uNoise,vO.xy*.3+vI.x+vO.z*.21); if(n.a*.7+n.g*.3<vI.y) discard; vec3 N=normalize(vN); float l=dot(N,uSun)+(n.g-.5)*.5+(n.a-.5)*.9;
-   vec3 hi=mix(vec3(1.,.995,.98),vec3(.93,.8,.62),vI.z), lo=mix(vec3(.63,.71,.87),vec3(.66,.5,.45),vI.z); if(vI.w>.5){ hi=vec3(1.,.78,.25); lo=vec3(.95,.36,.12); }
-   vec3 c=mix(lo,hi,smoothstep(-.03,.03,l-.1)); c=mix(c,mix(lo,hi,.55),smoothstep(-.03,.03,l+.35)*(1.-smoothstep(-.03,.03,l-.1))); oCol=vec4(fogged(c,vD),1.); oGeo=vec4(octa(N),1./vD,.12); }`
+   int q=int(vI.z+.5); vec3 hi=vec3(1.,.995,.98), md=vec3(.8,.86,.95), lo=vec3(.55,.62,.8);
+   if(q==1){ hi=vec3(.95,.84,.68); md=vec3(.82,.68,.55); lo=vec3(.62,.47,.44); } if(q==2){ hi=vec3(1.,.86,.88); md=vec3(.93,.58,.76); lo=vec3(.5,.36,.72); } if(q==3){ hi=vec3(.95,1.,.94); md=vec3(.45,.86,.9); lo=vec3(.1,.52,.68); } if(q==4){ hi=vec3(1.,.93,.76); md=vec3(.98,.55,.42); lo=vec3(.55,.13,.42); } if(q==5){ hi=vec3(1.,.97,.74); md=vec3(1.,.76,.28); lo=vec3(.8,.36,.16); } if(vI.w>.5){ hi=vec3(1.,.85,.35); md=vec3(1.,.55,.15); lo=vec3(.9,.25,.1); }
+   vec3 c=mix(lo,md,smoothstep(-.03,.03,l+.22)); c=mix(c,hi,smoothstep(-.03,.03,l-.28)); oCol=vec4(fogged(c,vD),1.); oGeo=vec4(octa(N),1./vD,.12); }`
 });
 
 /* ---------- drifting flecks (petals, dust, spray) ---------- */
@@ -254,12 +258,12 @@ export const inkMat = () => new T.ShaderMaterial({
     float ink=max(c.a,max(max(a.a,b.a),max(d.a,e.a))); if(ink<.02) return 0.; float w=max(c.b,max(max(a.b,b.b),max(d.b,e.b)));
     float lap=max(abs(a.b+b.b-2.*c.b),abs(d.b+e.b-2.*c.b))/max(w,1e-4); vec3 n=dec(c.rg); float nd=0.; if(c.b>0.){ nd=max(1.-dot(dec(a.rg),dec(b.rg)),1.-dot(dec(d.rg),dec(e.rg))); }
     return max(smoothstep(.035,.09,lap),smoothstep(.3,.62,nd))*ink; }
-  void main(){ float asp=uRes.x/uRes.y; vec2 nu=vec2(vU.x*asp,vU.y); vec2 wob=(texture2D(uNoise,nu*1.7+floor(uTime*6.)*.137).ga-.5)*vec2(1.6/uRes.x,1.6/uRes.y)*uThick;
-    vec3 c=texture2D(tC,vU).rgb; vec2 px=uThick*(.72+.6*texture2D(uNoise,nu*1.1).a)/uRes; float e=edge(vU+wob,px);
+  void main(){ float asp=uRes.x/uRes.y; vec2 nu=vec2(vU.x*asp,vU.y); vec2 wob=(texture2D(uNoise,nu*1.7+floor(uTime*6.)*.137).ga-.5)*vec2(1.1/uRes.x,1.1/uRes.y)*uThick;
+    vec3 c=texture2D(tC,vU).rgb; vec2 px=uThick*(.5+.42*texture2D(uNoise,nu*1.1).a)/uRes; float e=edge(vU+wob,px);
     c=mix(c,c*c*.16+vec3(.035,.025,.06),e*.93);
     vec2 q=(vU-vec2(.5,.56))*vec2(asp,1.); float r=length(q)/length(vec2(asp*.5,.5)); float an=atan(q.y,q.x); float st=texture2D(uNoise,vec2(an*1.9,floor(uTime*18.)*.173)).g; 
     float sl=smoothstep(.78-.14*uSpeed,.8-.14*uSpeed,st)*smoothstep(1.02-.42*uSpeed,1.15,r+(st-.8)*.6)*uSpeed; c=mix(c,vec3(1.),sl*.5);
-    float g=texture2D(uNoise,nu*2.3).b-.5; c*=1.+g*.016; c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1); c=mix(c,c*vec3(.72,.7,.82),smoothstep(.72,1.15,r)*.5);
+    float g=texture2D(uNoise,nu*2.3).b-.5; c*=1.+g*.016; c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.02); c=mix(c*vec3(.93,.9,.98),c,smoothstep(.1,.75,dot(c,vec3(.33)))); c*=1.-.3*smoothstep(.3,0.,vU.y)*smoothstep(.25,.6,abs(vU.x-.5)); c=mix(c,c*vec3(.72,.7,.82),smoothstep(.72,1.15,r)*.5);
     c=mix(c,vec3(1.,.97,.9),uFlash); c*=1.-uDim; gl_FragColor=vec4(c,1.); }`
 });
 
@@ -285,13 +289,13 @@ export class Build {
   }
 }
 /* smooth body lofted along a curve; rad = [halfWidth, halfHeight] per point, rounded ends, squarish section via pw */
-export function hull(pts, rad, { seg = 26, rings = 22, pw = 2, cap = .5 } = {}) {
+export function hull(pts, rad, { seg = 26, rings = 22, pw = 2, cap = .5, cn = 5 } = {}) {
   const V = pts.map(p => new T.Vector3(...p)), cv = new T.CatmullRomCurve3(V, false, 'centripetal'); const R = rad.map(r => Array.isArray(r) ? r : [r, r]); const cr = (i, k, f) => { const a = R[Math.max(0, i - 1)][k], b = R[i][k], c = R[Math.min(R.length - 1, i + 1)][k], d = R[Math.min(R.length - 1, i + 2)][k]; return Math.max(.004, .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)); };
   const pos = [], idx = [], up0 = new T.Vector3(0, 1, 0); const rows = [];
   const ring = (t, off, k) => rows.push([t, off, k]);
-  for (let i = 0; i < 5; i++) ring(0, -Math.cos(i / 5 * Math.PI / 2) * cap, Math.max(.03, Math.sin(i / 5 * Math.PI / 2)));
+  for (let i = 0; i < cn; i++) ring(0, -Math.cos(i / cn * Math.PI / 2) * cap, Math.max(.03, Math.sin(i / cn * Math.PI / 2)));
   for (let i = 0; i <= rings; i++) ring(i / rings, 0, 1);
-  for (let i = 4; i >= 0; i--) ring(1, Math.cos(i / 5 * Math.PI / 2) * cap, Math.max(.03, Math.sin(i / 5 * Math.PI / 2)));
+  for (let i = cn - 1; i >= 0; i--) ring(1, Math.cos(i / cn * Math.PI / 2) * cap, Math.max(.03, Math.sin(i / cn * Math.PI / 2)));
   for (const [t, off, k] of rows) {
     const c = cv.getPoint(t), tg = cv.getTangent(t); let up = Math.abs(tg.y) > .92 ? new T.Vector3(0, 0, 1) : up0; const sd = new T.Vector3().crossVectors(tg, up).normalize(), u = new T.Vector3().crossVectors(sd, tg).normalize();
     const f = t * (R.length - 1), i = Math.min(R.length - 2, Math.floor(f)); const w = cr(i, 0, f - i), h = cr(i, 1, f - i); c.addScaledVector(tg, off * Math.min(w, h) * 1.2);
@@ -312,65 +316,7 @@ export function join(...gs) { // append geometry (non-indexed) - used to add lam
   const L = gs.map(g => g.index ? g.toNonIndexed() : g), out = new T.BufferGeometry(); for (const k of ['position', 'normal', 'acol', 'wh']) { const s = L[0].attributes[k].itemSize, A = L[0].attributes[k].array.constructor, a = new A(L.reduce((n, g) => n + g.attributes[k].array.length, 0)); let o = 0; for (const g of L) { a.set(g.attributes[k].array, o); o += g.attributes[k].array.length; } out.setAttribute(k, new T.BufferAttribute(a, s, k === 'acol')); } out.userData = gs[0].userData; return out;
 }
 
-/* ---------- motorcycles ---------- */
-export const BIKES = [
-  { name: 'Wasp 250', sub: 'Light, flickable, a little breathless', kind: 'half', a: 0xffc21a, b: 0x25232e, c: 0xffffff, rim: 0x25232e, suit: 0x2b2a36, suit2: 0xffc21a, helm: 0xffffff, no: 7, top: 52, acc: 9, turn: 1.05, cost: 0 },
-  { name: 'Teal Street 400', sub: 'Naked streetbike, eager off the line', kind: 'naked', a: 0x1fa79a, b: 0x2a2833, c: 0xf3ead7, rim: 0xf08a3c, suit: 0x7a4a2e, suit2: 0xf3ead7, helm: 0x1fa79a, no: 12, top: 58, acc: 11.5, turn: 1.12, cost: 25000 },
-  { name: 'Rosso R6', sub: 'Track fairing, sharp turn-in', kind: 'full', a: 0xe2342d, b: 0xf6f2ea, c: 0x23212b, rim: 0xf6f2ea, suit: 0xf0ece4, suit2: 0xe2342d, helm: 0xe2342d, no: 46, top: 65, acc: 12.5, turn: 1.2, cost: 75000 },
-  { name: 'Nightjar 900', sub: 'Heavy hitter with a mean top end', kind: 'full', a: 0x2c2a38, b: 0xf0408c, c: 0x46e0d0, rim: 0xf0408c, suit: 0x24222e, suit2: 0xf0408c, helm: 0x24222e, no: 9, top: 73, acc: 14, turn: 1.22, cost: 180000 },
-  { name: 'Comet 1000', sub: 'Everything, all at once', kind: 'full', a: 0xf7f4ee, b: 0x2563d9, c: 0xff5a2b, rim: 0xffc21a, suit: 0x2563d9, suit2: 0xf7f4ee, helm: 0xf7f4ee, no: 1, top: 82, acc: 16, turn: 1.3, cost: 750000 }
-];
-const DK = 0x26242e, DK2 = 0x3b3944, STEEL = 0xb9bcc6;
-export function bikeGeo(s) {
-  const b = new Build(), RY = [0, Math.PI / 2, 0], P = M.car;
-  const wheel = (z, r, w) => { b.wh = [r, z, 1]; b.add(new T.TorusGeometry(r - w, w, 14, 40), DK, 0, { p: [0, r, z], r: RY, s: [1, 1, 1.05] }); b.add(new T.TorusGeometry(r - w * 1.85, .024, 10, 36), s.rim, P, { p: [0, r, z], r: RY, s: [1, 1, 1.9] });
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; for (const e of [-.16, .16]) { const L = r - w * 1.9; b.box(.03, L, .032, 0, r + Math.cos(a + e) * L / 2, z + Math.sin(a + e) * L / 2, s.rim, P, [a + e, 0, 0]); } }
-    b.cyl(.05, .05, .15, 0, r, z, DK2, M.metal, [0, 0, Math.PI / 2]); for (const x of [-.075, .075]) b.cyl(.125, .125, .012, x, r, z, STEEL, M.metal, [0, 0, Math.PI / 2], 28); b.wh = [0, 0, 0]; };
-  wheel(.74, .335, .1); wheel(-.74, .325, .075);
-  const stripe = (x, y, z) => { const u = y * 1.1 + z * .75; return u > .52 && u < .62 ? s.c : u >= .62 && u < .8 ? s.b : s.a; };
-  // forks, brakes, mudguard
-  for (const x of [-.115, .115]) { b.hull([[x, .33, -.74], [x, .62, -.6], [x, .98, -.43]], [.027, .034, .036], (X, y) => y < .56 ? STEEL : 0xe0a63a, M.metal, { seg: 12, rings: 10 }); b.box(.05, .11, .07, x, .36, -.62, DK2, M.metal, [.4, 0, 0]); }
-  b.add(new T.TorusGeometry(.355, .05, 10, 18, 1.75), s.a, P, { p: [0, .325, -.74], m: new T.Matrix4().makeTranslation(0, .325, -.74).multiply(new T.Matrix4().makeRotationX(.55)).multiply(new T.Matrix4().makeRotationY(Math.PI / 2)).multiply(new T.Matrix4().makeScale(1, 1, 1.9)) });
-  // engine, frame, radiator
-  b.box(.3, .3, .44, 0, .46, -.02, DK2, M.metal); b.cyl(.115, .115, .36, 0, .4, .02, STEEL, M.metal, [0, 0, Math.PI / 2], 22); for (let i = 0; i < 4; i++) b.box(.33, .022, .2, 0, .54 + i * .045, -.12, STEEL, M.metal, [.35, 0, 0]);
-  for (const x of [-.15, .15]) { b.hull([[x * .7, .92, -.42], [x * 1.15, .74, -.1], [x, .46, .24]], [[.03, .055], [.034, .07], [.03, .06]], s.kind === 'naked' ? s.rim : DK, P, { seg: 12, rings: 10 }); b.hull([[x * .9, .43, .2], [x, .4, .5], [x * .95, .335, .74]], [[.026, .06], [.026, .045], [.026, .035]], STEEL, M.metal, { seg: 12, rings: 8 }); }
-  b.hull([[-.12, .44, .1], [-.12, .4, .72]], [[.01, .05], [.01, .06]], DK, 0, { seg: 8, rings: 3 });
-  // tank, seat, tail
-  b.hull([[0, .92, -.46], [0, .99, -.26], [0, .95, 0], [0, .85, .2]], [[.1, .08], [.2, .14], [.175, .14], [.09, .06]], (x, y, z) => Math.abs(x) < .035 ? s.b : z > .02 && Math.abs(x) > .1 ? DK : s.a, P, { pw: 2.4 });
-  b.cyl(.045, .045, .02, 0, 1.125, -.27, STEEL, M.metal, [.05, 0, 0]);
-  b.hull([[0, .84, .12], [0, .84, .32], [0, .92, .5]], [[.1, .045], [.15, .055], [.11, .05]], DK2, 0, { pw: 2.6 });
-  b.hull([[0, .79, .16], [0, .85, .46], [0, .96, .8], [0, 1.0, .98]], [[.1, .06], [.135, .08], [.095, .06], [.03, .02]], (x, y, z) => z > .62 && z < .7 ? s.c : z >= .7 ? s.b : s.a, P, { pw: 2.8 });
-  b.ell(.085, .03, .035, 0, .945, .93, 0xff3030, M.brake); for (const x of [-1, 1]) { b.hull([[x * .06, .86, .84], [x * .19, .86, .88]], [.01, .012], DK, 0, { seg: 8, rings: 2 }); b.ell(.035, .026, .04, x * .2, .86, .88, 0xffa020, x < 0 ? M.blinkL : M.blinkR); }
-  b.hull([[0, .84, .8], [0, .7, .98]], [[.05, .012], [.06, .012]], DK, 0, { seg: 10, rings: 4 }); b.box(.19, .13, .012, 0, .69, 1.0, 0xf5efe0, 0, [-.25, 0, 0]);
-  b.add(new T.TorusGeometry(.375, .045, 8, 14, 1.2), DK, P, { p: [0, .335, .74], r: [0, Math.PI / 2, 0], s: [1, 1, 2.2] });
-  // exhaust
-  const ex = s.kind === 'naked' ? [[.13, .34, .1], [.17, .32, .4], [.2, .42, .72]] : [[.12, .34, .12], [.18, .42, .46], [.225, .62, .82]]; b.hull(ex, [.035, .06, .072], (x, y, z) => z > .76 || (s.kind === 'naked' && z > .67) ? DK : z > .4 ? STEEL : 0xa8835e, M.metal, { seg: 18, rings: 12, cap: .15 }); 
-  // bars, mirrors
-  const by = s.kind === 'naked' ? 1.12 : 1.0; for (const x of [-1, 1]) { b.hull([[x * .06, by - .02, -.46], [x * .22, by, -.5], [x * .37, by - .02, -.42]], [.017, .018, .026], (X) => Math.abs(X) > .25 ? DK : STEEL, 0, { seg: 10, rings: 8 }); b.hull([[x * .2, by + .02, -.56], [x * .35, by + .2, -.62]], [.01, .01], DK, 0, { seg: 8, rings: 3 }); b.ell(.075, .045, .02, x * .38, by + .22, -.62, DK2, 0); b.ell(.062, .034, .012, x * .38, by + .22, -.606, 0x9fd0e0, M.glass); }
-  if (s.kind !== 'naked') { const full = s.kind === 'full';
-    b.hull(full ? [[0, .86, -.99], [0, .87, -.8], [0, .74, -.5], [0, .6, -.16], [0, .5, .2]] : [[0, .86, -.95], [0, .87, -.78], [0, .82, -.52], [0, .76, -.28]], full ? [[.07, .06], [.2, .17], [.25, .27], [.225, .3], [.12, .18]] : [[.07, .06], [.19, .16], [.22, .2], [.15, .13]], stripe, P, { pw: 2.7, rings: 110, seg: 72 });
-    for (const x of [-1, 1]) { b.ell(.07, .026, .05, x * .1, .87, -.955, 0xfffbe0, M.glow, [.2, x * .5, x * -.35]); if (full) b.box(.02, .1, .2, x * .238, .62, -.3, DK, 0, [.7, 0, 0]); }
-    b.hull([[0, 1.0, -.8], [0, 1.12, -.62], [0, 1.17, -.46]], [[.1, .035], [.16, .06], [.13, .035]], 0x88ccee, M.glass, { seg: 22, rings: 10 });
-    if (full) b.hull([[0, .27, -.34], [0, .24, 0], [0, .28, .28]], [[.1, .06], [.17, .09], [.1, .06]], (x, y, z) => z > .05 ? s.b : s.a, P, { pw: 2.8 });
-  } else { b.ell(.13, .13, .1, 0, .97, -.62, DK, P); b.ell(.108, .108, .04, 0, .97, -.71, 0xfffbe0, M.glow); b.hull([[0, 1.1, -.68], [0, 1.2, -.58]], [[.09, .015], [.08, .012]], s.a, P, { seg: 14, rings: 5 }); for (const x of [-1, 1]) b.hull([[x * .17, .9, -.46], [x * .2, .78, -.3], [x * .14, .66, -.2]], [[.03, .07], [.035, .1], [.02, .05]], s.a, P, { seg: 14, rings: 8 }); b.box(.3, .26, .05, 0, .6, -.36, DK, 0, [-.15, 0, 0]); }
-  return b.geo();
-}
-export function riderGeo(s) {
-  const b = new Build(), S = s.suit, A = s.suit2, up = s.kind === 'naked' ? .09 : 0;
-  b.hull([[0, .93, .4], [0, 1.08, .26], [0, 1.27 + up, .02], [0, 1.33 + up, -.16]], [[.15, .12], [.165, .125], [.21, .135], [.12, .09]], (x, y, z) => Math.abs(x) > .1 && z < .1 && z > -.02 ? A : y > 1.1 && y < 1.15 ? A : S, 0, { pw: 2.5, rings: 70, seg: 48 });
-  b.hull([[0, 1.32, .16], [0, 1.43 + up, -.02]], [[.05, .04], [.085, .05]], A, 0, { seg: 16, rings: 6 });
-  for (const x of [-1, 1]) {
-    b.hull([[x * .17, 1.31 + up, -.08], [x * .33, 1.18 + up, -.12], [x * .39, 1.05 + up, -.22], [x * .33, 1.01 + up, -.42]], [.078, .07, .06, .045], (X, y, z) => y > 1.2 + up ? A : S, 0, { seg: 18, rings: 16 });
-    b.hull([[x * .34, 1.01 + up, -.38], [x * .33, .99 + up, -.48]], [[.05, .045], [.055, .045]], DK, 0, { seg: 14, rings: 5 });
-    b.hull([[x * .09, .93, .34], [x * .22, .84, .1], [x * .28, .74, -.1], [x * .24, .58, .1], [x * .2, .42, .3]], [.115, .1, .085, .07, .055], (X, y, z) => z < -.05 ? DK : y > .8 && y < .87 ? A : S, 0, { seg: 28, rings: 60 });
-    b.hull([[x * .2, .45, .29], [x * .2, .36, .28], [x * .205, .33, .1]], [.066, .062, .045], DK, 0, { seg: 16, rings: 10 });
-  }
-  const hy = 1.5 + up, hz = -.27, H = (x, y, z) => { const dy = y - hy; if (z < hz - .075 && dy > -.045 && dy < .065) return [0x203040, M.glass]; if (Math.abs(x) < .032 && dy > .03) return [s.kind === 'full' ? A : DK, M.car]; if (dy < -.085) return [DK, 0]; return [s.helm, M.car]; };
-  b.add(new T.SphereGeometry(1, 44, 34), H, 0, { p: [0, hy, hz], s: [.148, .162, .18], r: [.18, 0, 0] }); b.hull([[0, hy + .1, hz + .12], [0, hy + .09, hz + .21]], [[.05, .02], [.035, .012]], DK, 0, { seg: 12, rings: 4 });
-  b.hull([[0, 1.36 + up, -.17], [0, 1.43 + up, -.23]], [.07, .07], DK, 0, { seg: 14, rings: 3 });
-  return b.geo();
-}
-
+const DK = 0x26242e, STEEL = 0xb9bcc6;
 /* ---------- foliage and town ---------- */
 export function treeGeo(seed = 1, planter = false, h = 2.3) {
   let sd = seed * 977; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; const b = new Build();
@@ -409,3 +355,7 @@ export const hellPierGeo = () => { const b = new Build(); for (const y of [0, 1,
 
 export const boardGeo = () => { const b = new Build(); b.box(3.2, 1.25, .14, 0, 1.75, 0, 0x2a1622); for (const x of [-1, 0, 1]) for (const s of [-1, 1]) b.box(.2, .62, .06, x + .02, 1.75 + s * .22, .09, 0xffb52e, M.glow, [0, 0, s * .72]); for (const x of [-1.2, 1.2]) b.box(.14, 2.4, .14, x, .4, -.02, 0x54333f); return b.geo(); };
 export const padGeo = () => { const b = new Build(); b.box(2.5, .03, 4.4, 0, .03, 0, 0x2a1622); for (const z of [-1.3, 0, 1.3]) for (const s of [-1, 1]) b.box(1.2, .04, .36, s * .5, .06, z, 0x46e0d0, M.glow, [0, s * -.62, 0]); return b.geo(); };
+
+/* ---------- pavement people, tyre marks ---------- */
+export const personGeo = v => { const b = new Build(), sk = [0xc98d68, 0x8a5a40, 0xe3b08c, 0x6f4632][v % 4], top = [0x2f8f86, 0x7a5bb0, 0xd64a3c, 0xe0a030, 0x34435c][v], leg = [0x2a2a38, 0x3d5273, 0x25232d, 0x4a4652, 0x5b4a40][v], hr = [0x5b3a2a, 0x25232d, 0x8a5a2e, 0x25232d, 0xc9893e][v]; for (const x of [-.09, .09]) { b.hull([[x, .88, 0], [x * 1.1, .48, .02], [x * 1.15, .1, 0]], [.085, .068, .052], leg, 0, { seg: 6, rings: 3, cn: 1 }); b.box(.1, .07, .25, x * 1.15, .035, .04, 0x25232d); } b.hull([[0, .86, 0], [0, 1.1, 0], [0, 1.4, 0]], [[.15, .1], [.17, .11], [.19, .1]], top, 0, { seg: 9, rings: 4, cn: 2 }); const up = v === 3; for (const x of [-1, 1]) { const p = up && x > 0 ? [[x * .2, 1.38, 0], [x * .36, 1.5, .05], [x * .34, 1.78, .06]] : [[x * .2, 1.38, 0], [x * .27, 1.12, .02], [x * .24, .88, .1]]; b.hull(p, [.058, .05, .042], top, 0, { seg: 6, rings: 3, cn: 1 }); b.box(.075, .09, .08, p[2][0], p[2][1] + (up && x > 0 ? .05 : -.04), p[2][2], sk); } for (const [a, c, d, y, z, k] of [[.095, .125, .105, 1.6, 0, sk], [.108, .105, .118, 1.655, -.022, hr]]) b.add(new T.SphereGeometry(1, 10, 7), k, 0, { p: [0, y, z], s: [a, c, d] }); if (v === 2) b.box(.26, .3, .14, 0, 1.22, -.16, 0x3b3a4a); return b.geo(); };
+export const skidGeo = () => { const g = new T.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2); return new Build().add(g, 0x2b2932, M.line).geo(); };

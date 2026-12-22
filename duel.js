@@ -2,6 +2,7 @@
 // Every browser runs the same simulation. The host decides falls and rounds; guests are nudged towards the host's state.
 import * as T from 'three';
 import * as A from './art.js';
+import * as K from './bikes.js';
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a);
 export const MAX = 8; const START = 40, WIN = 3, SHOVE_CD = 1.5;
 const COL = [0xff4b3e, 0x3f9bff, 0xffc21a, 0x4fd08a, 0xf77fc0, 0xb18cff, 0xff8f3a, 0xf6f1e6], css = i => '#' + COL[i % MAX].toString(16).padStart(6, '0'), BOTS = ['Blaze', 'Ember', 'Cinder', 'Ash', 'Scorch', 'Soot', 'Magma'];
@@ -48,14 +49,14 @@ export function createDuel(api) {
   let room = [], pl = [], me = 0, r = [], inp = [], foc = 0; // room = everyone here, pl = who is in this round (same objects on the host)
   let peer = null, conns = new Map(), up = null, code = '', lastMsg = 0, lastSend = 0, seq = 0, rseq = 0, myShove = 0, full = false;
   const now = () => performance.now() / 1000, down = {}, touch = { id: null, x0: 0, bx: 0, dx: 0 }, num = (v, d = 0) => Number.isFinite(v) ? v : d;
-  const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 10), bikeNo = v => clamp(num(v) | 0, 0, A.BIKES.length - 1);
+  const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 10), bikeNo = v => clamp(num(v) | 0, 0, K.BIKES.length - 1);
   const host = () => !up, mine = i => kind === 'local' || i === me;
 
   /* bikes, wrecks, boards, pads */
   const mesh = g => { const m = new T.Mesh(g || new T.BufferGeometry(), A.objMat()); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
   const rigs = Array.from({ length: MAX }, () => { const g = new T.Group(), l = new T.Group(), b = new T.Mesh(new T.BufferGeometry(), A.objMat()), m = new T.Mesh(new T.BufferGeometry(), A.objMat()); b.frustumCulled = m.frustumCulled = false; l.add(b, m); l.scale.setScalar(1.16); g.add(l); g.visible = false; scene.add(g); const e = document.createElement('div'); e.className = 'tg'; $('tags').append(e); return { g, l, b, m, e, lean: 0, roll: 0, f: null }; });
   const wm = Array.from({ length: 5 }, () => { const m = mesh(); m.material.uniforms.uTint.value.set(.34, .27, .3); return m; }), bg = A.boardGeo(), bm = Array.from({ length: 12 }, () => mesh(bg)), pg = A.padGeo(), pm = [mesh(pg), mesh(pg), mesh(pg)];
-  const gc = {}; const geos = p => gc[p.id + ':' + p.b] ??= (c => { const s = { ...A.BIKES[p.b], a: c, suit2: c, helm: c }; return [A.bikeGeo(s), A.riderGeo(s)]; })(COL[p.id]);
+  const gc = {}; const geos = p => gc[p.id + ':' + p.b] ??= (c => { const o = K.BIKES[p.b], s = { ...o, a: c, suit2: c, helm: c, b: o.b === c ? 0x2a2833 : o.b }; return [K.bikeGeo(s), K.riderGeo(s)]; })(COL[p.id]);
 
   /* ---------- interface ---------- */
   const li = (p, right, tag = 'li') => { const e = document.createElement(tag), i = document.createElement('i'), n = document.createElement('span'); i.style.background = css(p.id); n.textContent = p.name; e.append(i, n); if (right !== undefined) { const b = document.createElement('b'); b.textContent = right; e.append(b); } return e; };
@@ -67,7 +68,7 @@ export function createDuel(api) {
   try { $('dname').value = localStorage.getItem('splitlane-name') || ''; } catch { } $('dname').onchange = () => { try { localStorage.setItem('splitlane-name', clean($('dname').value)); } catch { } };
   const slot = () => { for (let i = 0; i < MAX; i++) if (!room.some(p => p.id === i)) return i; return -1; };
   const join1 = (o) => { const id = slot(); if (id < 0) return null; const p = { id, name: 'Rider', b: 0, score: 0, bot: false, ...o }; const base = p.name; for (let n = 2; room.some(q => q.name === p.name); n++) p.name = base.slice(0, 8) + n; room.push(p); lobby(); return p; };
-  const addBot = () => join1({ name: BOTS.find(n => !room.some(p => p.name === n)) || 'Bot', b: Math.random() * A.BIKES.length | 0, bot: true });
+  const addBot = () => join1({ name: BOTS.find(n => !room.some(p => p.name === n)) || 'Bot', b: Math.random() * K.BIKES.length | 0, bot: true });
 
   /* ---------- rounds ---------- */
   function enter() { if (on) return; on = true; $('duelP').hidden = true; $('dhud').hidden = false; $('dhelp').textContent = kind === 'local' ? 'P1: A D steer, Space shove.  P2: ← → steer, Enter shove.' : api.coarse ? 'Slide to steer. Tap Shove to ram.' : '← → steer, Space shove, ↑ ↓ speed'; $('shove').hidden = kind === 'local' || !api.coarse; $('cd').hidden = kind === 'local'; api.enter(); }
@@ -144,7 +145,7 @@ export function createDuel(api) {
   }
   function draw(dt, D, ph) {
     r.forEach((a, i) => { const q = rigs[i], f = q.f, k = curve(ph, a.s - START); q.roll -= a.v * dt / .38; q.b.material.uniforms.uRoll.value = q.roll;
-      if (!f) { q.lean = lerp(q.lean, clamp(-a.vx * .045 - k * a.v * a.v * .017, -.8, .8), 1 - Math.exp(-dt * 11)); q.g.position.set(a.x, .02, zOf(a.s)); q.g.rotation.y = -Math.atan(slope(ph, a.s - START) - U.uTr.value.w); q.l.rotation.set(0, -a.vx * .012, q.lean); q.m.rotation.z = q.lean * .2; if (a.stun > .1) q.l.rotation.y += Math.sin(clock * 34) * .12; if (a.boost > 0 && Math.random() < dt * 40) puff(a.x + .2, .6, zOf(a.s) + 1.2, .1, { life: .3, fire: 1, vz: -a.v * .7, grow: .8 }); return; }
+      if (!f) { q.lean = lerp(q.lean, clamp(-a.vx * .045 - k * a.v * a.v * .017, -.8, .8), 1 - Math.exp(-dt * 11)); q.g.position.set(a.x, .02, zOf(a.s)); q.g.rotation.y = -Math.atan(slope(ph, a.s - START) - U.uTr.value.w); q.l.rotation.set(0, -a.vx * .012, q.lean); q.m.rotation.z = q.lean * .2; if (a.stun > .1) q.l.rotation.y += Math.sin(clock * 34) * .12; if ((Math.abs(a.vx) > 7 || a.dash > 0 || Math.abs(k) > .009) && Math.random() < dt * 30) puff(a.x, .13, zOf(a.s) + 1.15, .13, { life: rnd(.3, .55), vz: -a.v * .86, vy: rnd(.1, .6), grow: 2.1, dust: pl[i] ? [4, 3, 5, 3, 2, 2, 5, 0][pl[i].id] : 0 }); if (a.boost > 0 && Math.random() < dt * 40) puff(a.x + .2, .6, zOf(a.s) + 1.2, .1, { life: .3, fire: 1, vz: -a.v * .7, grow: .8 }); return; }
       f.t += dt; f.vy -= 15 * dt; f.y += f.vy * dt; f.x += f.vx * dt; f.v *= Math.exp(-dt * .6); f.s += f.v * dt; f.az -= f.sg * dt * 4.6; f.ax -= dt * 2; if (f.how === 2 && f.y < 0) { f.y = 0; f.vy *= -.3; f.v *= .8; } q.g.position.set(f.x, f.y, zOf(f.s)); q.l.rotation.set(0, 0, 0); q.b.rotation.set(f.ax, 0, f.az); q.m.position.set(f.sg * f.t * 1.6, f.t * 1.2, 0); q.m.rotation.set(-f.ax * 1.6, f.az * .4, f.az * 1.3);
       if (f.how === 1 && f.y < -9 && !f.done) { f.done = true; q.g.visible = false; nz(1.1, 900, 80, .8, 'lowpass'); if (mine(i)) shake = Math.max(shake, .6); for (let n = 0; n < 18; n++) puff(f.x + rnd(-1.5, 1.5), -9 + rnd(0, 2), zOf(f.s) + rnd(-1.5, 1.5), rnd(.5, 1.2), { life: rnd(.8, 1.9), vy: rnd(3, 13), vx: rnd(-4, 4), vz: -api.P.v * .6, fire: n % 4 ? 1 : 0, grow: 1.4 }); } });
     const i0 = Math.max(0, Math.floor((D - 300) / 86)); wm.forEach((_, k) => { const i = i0 + k, w = i <= LAST_WRECK ? wreck(seed, i) : null, m = wm[i % 5]; m.visible = !!w; if (!w) return; const z = D - w.d; m.geometry = api.models[w.kind]; m.position.set(w.x, .02, z); m.rotation.set(0, (hash(seed, i + 77) - .5) * .7 + (hash(seed, i + 55) > .5 ? Math.PI : 0), 0); if (z > -120 && z < 8 && Math.random() < dt * 10) puff(w.x + rnd(-.5, .5), 1.1, z + rnd(-1, 1), rnd(.22, .5), { life: rnd(.5, 1.1), vy: rnd(1.5, 4), vz: -api.P.v, fire: Math.random() < .7 ? 1 : 0, grow: 1.1 }); });
@@ -158,7 +159,7 @@ export function createDuel(api) {
 
   /* ---------- panel ---------- */
   $('dhost').onclick = open; $('djoin').onclick = () => join($('din').value); $('din').onkeydown = e => { if (e.key === 'Enter') join($('din').value); }; $('dadd').onclick = addBot; $('drem').onclick = () => { const i = room.map(p => p.bot).lastIndexOf(true); if (i >= 0) room.splice(i, 1); lobby(); }; $('dstart').onclick = match; $('dre').onclick = () => { if (host()) { if (room.length < 2) return gone('Everyone left'); match(); } }; $('dq').onclick = $('dquit').onclick = leave;
-  $('dlocal').onclick = () => { closeNet(); kind = 'local'; room = []; join1({ name: 'P1', b: api.bike(), me: true }); join1({ name: 'P2', b: (api.bike() + 2) % A.BIKES.length }); match(); };
+  $('dlocal').onclick = () => { closeNet(); kind = 'local'; room = []; join1({ name: 'P1', b: api.bike(), me: true }); join1({ name: 'P2', b: (api.bike() + 2) % K.BIKES.length }); match(); };
   $('dbot').onclick = () => { closeNet(); kind = 'bot'; room = []; join1({ name: clean($('dname').value) || 'You', b: api.bike(), me: true }); for (let i = 0; i < 3; i++) addBot(); match(); };
   $('dback').onclick = () => { const was = !$('droom').hidden; closeNet(); room = []; phase = 'idle'; inRoom(false); status(''); if (!was) $('duelP').hidden = true; };
   $('dcopy').onclick = async () => { try { await navigator.clipboard.writeText($('dlink').value); $('dcopy').textContent = 'Copied'; } catch { $('dlink').select(); $('dcopy').textContent = 'Press Ctrl+C'; } setTimeout(() => $('dcopy').textContent = 'Copy link', 1600); };

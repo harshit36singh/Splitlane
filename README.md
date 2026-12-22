@@ -11,6 +11,8 @@ A cel-shaded 3D motorcycle traffic racer that runs in the browser. Hold the thro
 | Keyboard | ↑ / W / Space | ← → / A D | ↓ / S |
 | Touch or mouse | Hold | Slide | Release to slow down |
 
+Follow the pink **racing line** to build your multiplier faster.
+
 `C` camera, `P` pause, `M` sound.
 
 ## Hellfire Duel (2 to 8 players)
@@ -37,7 +39,8 @@ npx serve .
 
 - `index.html`: menus, HUD and styling
 - `game.js`: riding, traffic, scoring, cameras, zones, sound
-- `art.js`: shaders, ink outlines, bikes, riders, shops, trees
+- `art.js`: shaders, ink outlines, shops, trees, people
+- `bikes.js`: the five motorcycles and their riders, all original designs
 - `duel.js`: Hellfire Duel, its simulation and online play
 - `models.json`: traffic and prop models, see [CREDITS.md](CREDITS.md)
 
