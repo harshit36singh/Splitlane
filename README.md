@@ -15,6 +15,15 @@ Follow the pink **racing line** to build your multiplier faster.
 
 `C` camera, `P` pause, `M` sound.
 
+## Mountain Rally
+
+A 2.7 km dirt stage up and over a mountain against three rivals, with ramps, canyon gaps and cliff edges. The course is new every race.
+
+- `↑` go, `↓` brake, `← →` steer, `Space` nitro
+- In the air: `↓` backflip, `↑` frontflip, `← →` spin, `Space` superman (bikes) or barrel roll (cars)
+- Landing stunts fills the nitro tank. Land upright and facing forward, or you crash.
+- Touch: hold and slide to drive, swipe in the air for stunts, Nitro button
+
 ## Hellfire Duel (2 to 8 players)
 
 Shove the other riders off a crumbling, winding road into the lava. Last one riding takes the round, first to 3 wins.
@@ -42,6 +51,7 @@ npx serve .
 - `game.js`: riding, traffic, scoring, cameras, zones, sound
 - `art.js`: shaders, ink outlines, shops, trees, people
 - `bikes.js`: the five motorcycles, their riders and four cars, all original designs
+- `rally.js`: Mountain Rally, its stage, stunt physics and rivals
 - `duel.js`: Hellfire Duel, its simulation and online play
 - `models.json`: traffic and prop models, see [CREDITS.md](CREDITS.md)
 

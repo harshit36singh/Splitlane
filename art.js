@@ -49,7 +49,7 @@ export const U = {
   uFog: { value: new T.Vector3(.7, .84, .92) }, uSkyT: { value: new T.Vector3(.25, .55, .8) }, uHill: { value: new T.Vector3(.4, .6, .5) },
   uEdge: { value: -9999 }, uZA: { value: 0 }, uZB: { value: 0 }, uRes: { value: new T.Vector2(1, 1) },
   uGA: { value: new T.Vector3() }, uGA2: { value: new T.Vector3() }, uGB: { value: new T.Vector3() }, uGB2: { value: new T.Vector3() },
-  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }, uTr: { value: new T.Vector4() }, uHead: { value: 0 }
+  uAmpA: { value: 0 }, uAmpB: { value: 0 }, uTwoWay: { value: 0 }, uBlink: { value: 0 }, uHell: { value: 0 }, uD: { value: 0 }, uTr: { value: new T.Vector4() }, uHead: { value: 0 }, uMtn: { value: 0 }, uRv: { value: new T.Vector4() }, uH0: { value: 0 }, uGap: { value: [-999, -999, -999, -999, -999] }
 };
 
 const COMMON = /* glsl */`
@@ -68,9 +68,15 @@ vec3 fogged(vec3 c,float d){ float f=1.-exp(-pow(d/250.,2.2)); return mix(c,uFog
 `;
 
 /* ---------- duel track: the centreline bends as a function of distance (mirrored in duel.js) ---------- */
-const TRK = `uniform float uHell,uD; uniform vec4 uTr;
-float TC(float d){ return smoothstep(60.,220.,d)*(13.*sin(d*.02244+uTr.x)+4.*sin(d*.03307+uTr.y)); }
-float TX(float z){ if(uHell<.5) return 0.; float d=uD-z; return TC(d)-uTr.z-uTr.w*(d-uD); }
+const TRK = `uniform float uHell,uD,uMtn,uH0,uGap[5]; uniform vec4 uTr,uRv;
+float RC(float d){ return smoothstep(40.,200.,d)*(22.*sin(d*.0131+uRv.x)+9.*sin(d*.027+uRv.y)); }
+float RH(float d){ float m=sin(clamp(d,0.,3000.)*.00104719755); return smoothstep(40.,200.,d)*(14.*sin(d*.0105+uRv.z)+4.5*sin(d*.029+uRv.w))+55.*m*m; }
+float RG(float d){ float g=0.; for(int i=0;i<5;i++) g=max(g,smoothstep(16.,11.,abs(d-uGap[i]))); return g; }
+float RP(float x,float d){ float u=max(0.,abs(x)-8.5), S=clamp(2.2*sin(d*.0045+uRv.x),-1.,1.), f=(x>0.?1.:-1.)*S, n=.75+.3*sin(d*.071+x*.05)+.22*sin(d*.19-x*.11), m=u*.95*n;
+  return (f>0.?f*70.*(1.-exp(-m/70.)):f*60.*(1.-exp(-m/60.)))-26.*RG(d)-.35*smoothstep(9.,6.5,abs(x)); }
+float TC(float d){ return uMtn>.5?RC(d):smoothstep(60.,220.,d)*(13.*sin(d*.02244+uTr.x)+4.*sin(d*.03307+uTr.y)); }
+float TX(float z){ if(uHell<.5&&uMtn<.5) return 0.; float d=uD-z; return TC(d)-uTr.z-uTr.w*(d-uD); }
+float TY(float z){ return uMtn>.5?RH(uD-z)-uH0:0.; }
 `;
 /* ---------- object material ---------- */
 const VS = TRK + /* glsl */`
@@ -78,7 +84,7 @@ attribute vec4 acol; attribute vec3 wh;
 #ifdef USE_INSTANCING
 attribute vec3 itint;
 #endif
-uniform vec3 uTint; uniform float uRoll; uniform vec2 uBend;
+uniform vec3 uTint; uniform float uRoll,uRig; uniform vec2 uBend;
 varying vec3 vW,vN,vO,vON; varying vec4 vC; varying vec3 vT; varying float vD;
 void main(){
   vec3 p=position,n=normal;
@@ -87,8 +93,8 @@ void main(){
   #ifdef USE_INSTANCING
   w=instanceMatrix*w; n=mat3(instanceMatrix)*n; vT=itint;
   #endif
-  w=modelMatrix*w; n=mat3(modelMatrix)*n; vW=w.xyz; vN=n;
-  float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d;
+  w=modelMatrix*w; n=mat3(modelMatrix)*n; vW=w.xyz; vN=n; float zz=uRig>-900.?uRig:w.z;
+  float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(zz); w.y+=uBend.y*d*d+TY(zz);
   vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v;
 }`;
 const FS = COMMON + /* glsl */`
@@ -128,13 +134,13 @@ void main(){
   oCol=vec4(fogged(c,vD),1.); oGeo=vec4(octa(N),1./vD,ink*(1.-smoothstep(120.,260.,vD)));
 }`;
 export function objMat(own = {}) {
-  return new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: VS, fragmentShader: FS, side: T.DoubleSide, uniforms: { ...U, uTint: { value: new T.Vector3(1, 1, 1) }, uRoll: { value: 0 }, uBL: { value: 0 }, uBR: { value: 0 }, uBrake: { value: 0 }, uInk: { value: 1 }, ...own } });
+  return new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: VS, fragmentShader: FS, side: T.DoubleSide, uniforms: { ...U, uTint: { value: new T.Vector3(1, 1, 1) }, uRoll: { value: 0 }, uRig: { value: -999 }, uBL: { value: 0 }, uBR: { value: 0 }, uBrake: { value: 0 }, uInk: { value: 1 }, ...own } });
 }
 
 /* ---------- ground (road, pavement, land, water) ---------- */
 const GVS = TRK + /* glsl */`
-uniform vec2 uBend; uniform float uS,uEdge,uAmpA,uAmpB; varying vec3 vW,vN; varying float vD;
-float H(vec2 p){ float e=uEdge-p.y; float a=(e>0.?uAmpB:uAmpA)*smoothstep(0.,60.,abs(e)); float z=mod(uS-p.y,2000.)*.0031415927; float x=abs(p.x);
+uniform vec2 uBend; uniform float uS,uEdge,uAmpA,uAmpB; varying vec3 vW,vN; varying float vD,vH;
+float H(vec2 p){ if(uMtn>.5) return RP(p.x,uD-p.y); float e=uEdge-p.y; float a=(e>0.?uAmpB:uAmpA)*smoothstep(0.,60.,abs(e)); float z=mod(uS-p.y,2000.)*.0031415927; float x=abs(p.x);
   return a*smoothstep(13.,60.,x)*(1.+.55*sin(z*17.+p.x*.05)+.45*sin(z*41.-p.x*.09)); }
 void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=vec3(0.,1.,0.);
   #ifdef LAND
@@ -143,9 +149,13 @@ void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=vec3(0.,1.,0.);
   #ifndef LAND
   vN=normalize(normal);
   #endif
-  vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
+  vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d;
+  #ifndef WATER
+  w.y+=TY(vW.z);
+  #endif
+  vH=uMtn>.5?RH(uD-vW.z)+vW.y:0.; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
 const GFS = COMMON + /* glsl */`
-uniform float uEdge,uZA,uZB,uTwoWay,uHell,uD; uniform vec3 uGA,uGA2,uGB,uGB2; varying vec3 vW,vN; varying float vD;
+uniform float uEdge,uZA,uZB,uTwoWay,uHell,uD; uniform vec3 uGA,uGA2,uGB,uGB2; uniform float uMtn,uGap[5]; varying vec3 vW,vN; varying float vD,vH;
 void main(){
   float wz=mod(uS-vW.z,2000.); vec2 p=vec2(vW.x,wz); bool B=vW.z<uEdge; float zone=B?uZB:uZA; vec3 N=normalize(vN); vec3 b; float ink=1.; float rough=.0; float k; float em=0.; vec3 hot=vec3(0.);
   vec4 n1=texture(uNoise,p*vec2(.045,.02)), n2=texture(uNoise,p*.05), n3=texture(uNoise,p*.25);
@@ -164,6 +174,8 @@ void main(){
   if(ax<7.&&abs(lane-want)<.5&&v<7.){ float u=(lx-.55)/2.4; if(u>0.&&u<1.){ bool opp=uTwoWay>.5&&p.x>0.; float vv=opp?1.-v/7.:v/7.; float uu=opp?1.-u:u; l=max(l,step(.5,texture(uMark,vec2(uu*.5+(mod(cell,3.)>1.5?.5:0.),vv)).r)); } }
   if(zone<.5){ float cw=mod(wz,400.); if(cw<3.4&&ax<6.8) l=max(l,step(fract(p.x*.72),.5)); }
   b=mix(b,vec3(.83,.82,.76),l*wear*.9); ink=.0;
+  if(uMtn>.5){ float dd=uD-vW.z; for(int i=0;i<5;i++) if(abs(dd-uGap[i])<11.+(n3.a-.5)*1.6) discard; if(ax>6.5+(n3.a-.5)*.9) discard; ink=.55;
+    b=mix(vec3(.6,.47,.36),vec3(.68,.55,.42),smoothstep(.5,.52,n5+(n3.a-.5)*.08)); b=mix(b,vec3(.5,.39,.32),smoothstep(.62,.64,n2.a)*.7); float rut=min(abs(abs(p.x)-1.15),abs(abs(p.x-.7)-2.9)); b*=1.-.2*step(rut+(n3.a-.5)*.5,.26); b=mix(b,vec3(.76,.68,.57),step(.74,n3.a)*.7); b*=1.-.22*smoothstep(4.8,6.3,ax+(n3.a-.5)*1.4); b*=1.+(texture(uNoise,p*vec2(.4,.07)).b-.5)*.16; }
   if(uHell>.5){ float hw=7.8-4.3*smoothstep(700.,2000.,uD-vW.z)-1.5*smoothstep(2300.,3200.,uD-vW.z), ed=ax-hw-(n3.a-.5)*.7; if(ed>0.) discard; ink=1.;
     b=mix(vec3(.3,.235,.29),vec3(.4,.3,.35),floor(n1.a*4.)/3.); b=mix(b,b*.72,smoothstep(.6,.62,n2.r+(n3.g-.5)*.16)); b*=1.+(texture(uNoise,p*vec2(.5,.06)).g-.5)*.2; b=mix(b,vec3(.78,.6,.5),step(ax,.09)*dash*wear*.8);
     float cr=abs(texture(uNoise,p*.055).a-.5); em=max(step(cr,.0075)*step(.42,n2.r),step(-.16,ed)); hot=mix(vec3(1.,.36,.08),vec3(1.,.78,.25),max(step(cr,.003),step(-.06,ed))); b=mix(b,vec3(.5,.2,.16),smoothstep(-.9,-.2,ed)*.8); }
@@ -178,10 +190,11 @@ void main(){
   rough=.1;
 #endif
 #ifdef LAND
-  if(abs(zone-2.)<.5||zone>4.5) discard;
+  if(abs(zone-2.)<.5||(zone>4.5&&zone<5.5)) discard;
   vec3 g1=B?uGB:uGA,g2=B?uGB2:uGA2; float t=smoothstep(.49,.51,n2.r+(n3.g-.5)*.25); b=mix(g1,g2,t);
   b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; b=mix(b,b*vec3(1.16,1.1,.9),smoothstep(.6,.62,n3.a)*.8); b=mix(b,b*.86,smoothstep(.64,.66,1.-n3.a)); 
   b=mix(b,vec3(.6,.53,.45),(1.-smoothstep(9.7,10.4,abs(vW.x)+(n3.a-.5)*1.4))*.8); rough=.5; ink=.7;
+  if(uMtn>.5){ float nn=(n3.a-.5); b=mix(g1,g2,t); b*=1.+(texture(uNoise,p*vec2(.3,.3)).a-.5)*.34; float rk=smoothstep(.79,.76,N.y+nn*.16); vec3 rc=mix(vec3(.56,.5,.5),vec3(.44,.4,.44),step(.5,texture(uNoise,vec2(p.x*.02,vH*.09)).a)); b=mix(b,rc,rk); float sn=smoothstep(44.,45.,vH+(n2.a-.5)*22.-rk*9.); b=mix(b,vec3(.93,.95,.98),sn); float gd=99.; for(int i=0;i<5;i++) gd=min(gd,abs(uD-vW.z-uGap[i])); float gr=step(gd+nn*2.5,18.6); b=mix(b,vec3(.6,.49,.39),(1.-smoothstep(6.8,7.8,abs(vW.x)+nn*1.4))*.9*(1.-gr)); float st=step(.5,fract(vH*.22+n2.a*1.3)); b=mix(b,mix(vec3(.42,.36,.39),vec3(.55,.47,.46),st)*(1.-.25*step(gd,9.)),gr); }
 #endif
 #ifdef WATER
   vec2 q=vec2(vW.x,wz); float t=uTime*.03; float a=texture(uNoise,q*vec2(.02,.05)+vec2(t,t*.6)).a, c2=texture(uNoise,q*vec2(.03,.075)-vec2(t*.8,0.)).a;
@@ -202,7 +215,7 @@ export const skyMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
   depthWrite: false, depthTest: false, uniforms: { ...U, uInv: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() } },
   vertexShader: `varying vec2 vP; void main(){ vP=position.xy; gl_Position=vec4(position.xy,1.,1.); }`,
   fragmentShader: COMMON + /* glsl */`
-  uniform mat4 uInv; uniform float uHell,uHead; uniform vec3 uSkyT,uHill; uniform vec2 uBend; varying vec2 vP;
+  uniform mat4 uInv; uniform float uHell,uHead,uMtn; uniform vec3 uSkyT,uHill; uniform vec2 uBend; varying vec2 vP;
   void main(){ vec4 q=uInv*vec4(vP,1.,1.); vec3 d=normalize(q.xyz/q.w-cameraPosition); float y=d.y-uBend.y*190.; float az=atan(d.x,-d.z)-uBend.x*190.+uHead;
     vec3 c=mix(uFog,uSkyT,smoothstep(0.,.5,y+(texture(uNoise,vec2(y,az)*.6).a-.5)*.09));
     float sd=dot(d,normalize(vec3(uSun.x,uSun.y*.6,-abs(uSun.z)-.5))); c=mix(c,vec3(1.,.98,.86),smoothstep(.9982,.9984,sd)*(1.-uHell)); c=mix(c,vec3(1.,.97,.85),smoothstep(.96,1.,sd)*.35);
@@ -210,8 +223,8 @@ export const skyMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
     float band=smoothstep(.02,.1,y)*(1.-smoothstep(.34,.6,y)); float cl=smoothstep(.565,.572,f*band+ (band-1.)*.2);
     float f2=texture(uNoise,(u+vec2(.018,.05))*.55).r*.62+texture(uNoise,(u+vec2(.006,.02))*1.9).a*.27+texture(uNoise,(u+vec2(.003,.008))*5.).a*.11;
     vec3 cc=mix(vec3(1.,.995,.97),mix(vec3(.72,.8,.92),uFog,.35),smoothstep(-.012,.0,f2-f)); if(uHell>.5) cc=mix(vec3(1.,.5,.22),vec3(.25,.09,.15),smoothstep(-.03,-.018,f2-f)); c=mix(c,cc,cl);
-    float h1=.035+.05*texture(uNoise,vec2(az*.35,.3)).r+.012*texture(uNoise,vec2(az*1.4,.7)).a, h2=.008+.04*texture(uNoise,vec2(az*.6,.8)).r; float ink=0.;
-    if(y<h1){ c=mix(uHill,uFog,.55)*(1.+(texture(uNoise,vec2(az*2.,y*6.)).b-.5)*.12); c=mix(c,c*.6,smoothstep(.0028,.0016,h1-y)); }
+    float h1=.035+.05*texture(uNoise,vec2(az*.35,.3)).r+.012*texture(uNoise,vec2(az*1.4,.7)).a, h2=.008+.04*texture(uNoise,vec2(az*.6,.8)).r; float ink=0.; if(uMtn>.5){ float rg=texture(uNoise,vec2(az*.23,.31)).r*.62+texture(uNoise,vec2(az*.9,.47)).a*.26+texture(uNoise,vec2(az*3.1,.13)).a*.1; h1=.02+.3*max(0.,rg-.22); h2=.0+.1*texture(uNoise,vec2(az*.5,.8)).a; }
+    if(y<h1){ c=mix(uHill,uFog,.55)*(1.+(texture(uNoise,vec2(az*2.,y*6.)).b-.5)*.12); if(uMtn>.5){ float sn=smoothstep(.0,.006,y-.085-.05*texture(uNoise,vec2(az*2.6,y*3.)).a); vec3 sw=mix(vec3(.7,.77,.9),vec3(.97,.98,1.),step(.48,texture(uNoise,vec2(az*1.7+y*2.4,y*1.3)).a)); c=mix(c,mix(sw,uFog,.25),sn); } c=mix(c,c*.6,smoothstep(.0028,.0016,h1-y)); }
     if(y<h2){ c=mix(uHill,uFog,.3)*(1.+(texture(uNoise,vec2(az*3.,y*8.)).b-.5)*.14); c=mix(c,c*.5,smoothstep(.003,.0018,h2-y)); }
     oCol=vec4(c,1.); oGeo=vec4(0.,0.,0.,0.); }`
 });
@@ -221,7 +234,7 @@ export const smokeMat = () => new T.ShaderMaterial({ glslVersion: T.GLSL3,
   uniforms: U, vertexShader: TRK + /* glsl */`
   attribute vec4 isd; uniform vec2 uBend; uniform sampler2D uNoise; varying vec3 vN,vW,vO; varying vec4 vI; varying float vD;
   void main(){ vec3 n=normal; vec4 t=textureLod(uNoise,position.xy*.16+isd.x*vec2(1.,.7)+position.z*.13,0.); vec3 p=position*(1.+(t.a-.5)*.75); vO=position; vI=isd; vN=n+ (t.a-.5)*.8;
-   vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d; vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`,
+   vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vW=w.xyz; float d=max(0.,-w.z); w.x+=uBend.x*d*d+TX(w.z); w.y+=uBend.y*d*d+TY(w.z); vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`,
   fragmentShader: COMMON + /* glsl */`
   uniform vec3 uTint; varying vec3 vN,vW,vO; varying vec4 vI; varying float vD;
   void main(){ vec4 n=texture(uNoise,vO.xy*.3+vI.x+vO.z*.21); if(n.a*.7+n.g*.3<vI.y) discard; vec3 N=normalize(vN); float l=dot(N,uSun)+(n.g-.5)*.5+(n.a-.5)*.9;
@@ -359,3 +372,8 @@ export const padGeo = () => { const b = new Build(); b.box(2.5, .03, 4.4, 0, .03
 /* ---------- pavement people, tyre marks ---------- */
 export const personGeo = v => { const b = new Build(), sk = [0xc98d68, 0x8a5a40, 0xe3b08c, 0x6f4632][v % 4], top = [0x2f8f86, 0x7a5bb0, 0xd64a3c, 0xe0a030, 0x34435c][v], leg = [0x2a2a38, 0x3d5273, 0x25232d, 0x4a4652, 0x5b4a40][v], hr = [0x5b3a2a, 0x25232d, 0x8a5a2e, 0x25232d, 0xc9893e][v]; for (const x of [-.09, .09]) { b.hull([[x, .88, 0], [x * 1.1, .48, .02], [x * 1.15, .1, 0]], [.085, .068, .052], leg, 0, { seg: 6, rings: 3, cn: 1 }); b.box(.1, .07, .25, x * 1.15, .035, .04, 0x25232d); } b.hull([[0, .86, 0], [0, 1.1, 0], [0, 1.4, 0]], [[.15, .1], [.17, .11], [.19, .1]], top, 0, { seg: 9, rings: 4, cn: 2 }); const up = v === 3; for (const x of [-1, 1]) { const p = up && x > 0 ? [[x * .2, 1.38, 0], [x * .36, 1.5, .05], [x * .34, 1.78, .06]] : [[x * .2, 1.38, 0], [x * .27, 1.12, .02], [x * .24, .88, .1]]; b.hull(p, [.058, .05, .042], top, 0, { seg: 6, rings: 3, cn: 1 }); b.box(.075, .09, .08, p[2][0], p[2][1] + (up && x > 0 ? .05 : -.04), p[2][2], sk); } for (const [a, c, d, y, z, k] of [[.095, .125, .105, 1.6, 0, sk], [.108, .105, .118, 1.655, -.022, hr]]) b.add(new T.SphereGeometry(1, 10, 7), k, 0, { p: [0, y, z], s: [a, c, d] }); if (v === 2) b.box(.26, .3, .14, 0, 1.22, -.16, 0x3b3a4a); return b.geo(); };
 export const skidGeo = () => { const g = new T.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2); return new Build().add(g, 0x2b2932, M.line).geo(); };
+
+/* ---------- Mountain Rally pieces ---------- */
+export const rampGeo = full => { const b = new Build(), W = full ? 12.4 : 6.6, L = 9, H = full ? 3 : 2.4, n = 9, h = t => H * Math.pow(t, 1.6), P = (x, i) => [x, h(i / n), -L * i / n]; const quad = (a, c, d, e, col) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...a, ...c, ...d, ...a, ...d, ...e], 3)); g.computeVertexNormals(); b.add(g, col); }; for (let i = 0; i < n; i++) { const c = i % 3 === 0 ? 0xe2342d : 0xf1e9da, m = 4; for (let k = 0; k < m; k++) { const x0 = -W / 2 + W * k / m, x1 = x0 + W / m; quad(P(x0, i), P(x1, i), P(x1, i + 1), P(x0, i + 1), k === 0 || k === m - 1 ? c : 0xa9794f); } for (const s of [-1, 1]) { const x = s * W / 2, a = P(x, i), d = P(x, i + 1); quad([x, -.6, a[2]], [x, -.6, d[2]], d, a, 0x7a5238); } } quad([-W / 2, -.6, -L], [W / 2, -.6, -L], [W / 2, H, -L], [-W / 2, H, -L], 0x5f3f2e); for (let k = 0; k < 5; k++) b.box(.2, H + .4, .2, -W / 2 + .3 + (W - .6) * k / 4, H / 2 - .4, -L - .06, 0x7a5238); for (const s of [-1, 1]) for (const z of [0, -L]) { b.box(.09, 1.9, .09, s * (W / 2 + .35), z ? H * .5 + .7 : .7, z, 0xf1e9da); b.box(.05, .5, .75, s * (W / 2 + .35), z ? H * .5 + 1.4 : 1.4, z + .4, 0xffc21a); } return b.geo(); };
+export const archGeo = fin => { const b = new Build(), c = fin ? 0x25232d : 0xe2342d; for (const s of [-1, 1]) { b.hull([[s * 8.2, -1, 0], [s * 8.2, 4.2, 0], [s * 7.4, 6.2, 0]], [.75, .72, .72], c, 0, { seg: 10, rings: 7, cn: 2 }); b.hull([[s * 7.5, 6.1, 0], [0, 7.1, 0]], [.72, .74], c, 0, { seg: 10, rings: 6, cn: 1 }); } for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) b.box(.75, .62, .12, -4.9 + i * .753, 5.05 + j * .62, .1, (i + j) % 2 ? 0x25232d : 0xf6f1e6); b.box(10.8, .1, .16, 0, 4.7, .1, c); return b.geo(); };
+export const tapeGeo = () => { const b = new Build(); for (const z of [-2, 2]) b.box(.07, 1.2, .07, 0, .5, z, 0xf1e9da); for (let i = 0; i < 8; i++) b.box(.03, .14, .5, 0, .92, -1.75 + i * .5, i % 2 ? 0xe2342d : 0xf6f1e6); return b.geo(); };
