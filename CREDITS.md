@@ -49,3 +49,4 @@ Changes: converted to one compact file, recoloured, normals rebuilt, lamps added
 
 Rendered with [three.js](https://threejs.org) (MIT), loaded from jsDelivr.
 Fonts: Dela Gothic One and Figtree, loaded from Google Fonts.
+Online play: [PeerJS](https://peerjs.com) (MIT), in `vendor/`.
